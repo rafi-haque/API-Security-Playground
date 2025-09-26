@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API Security Playground - Vulnerability Showcase</title>
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body>
+    <header class="header">
+        <div class="container">
+            <h1><i class="fas fa-shield-alt"></i> API Security Playground</h1>
+            <p>Interactive demonstration of OWASP API Security Top 10 vulnerabilities</p>
+            <div class="api-status">
+                <div class="status-item">
+                    <span class="status-label">Vulnerable API:</span>
+                    <span id="vulnerable-status" class="status-indicator">Checking...</span>
+                </div>
+                <div class="status-item">
+                    <span class="status-label">Secure API:</span>
+                    <span id="secure-status" class="status-indicator">Checking...</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <nav class="navigation">
+        <div class="container">
+            <ul class="nav-tabs">
+                <li><a href="#overview" class="nav-link active">Overview</a></li>
+                <li><a href="#sql-injection" class="nav-link">SQL Injection</a></li>
+                <li><a href="#bola" class="nav-link">BOLA</a></li>
+                <li><a href="#mass-assignment" class="nav-link">Mass Assignment</a></li>
+                <li><a href="#data-exposure" class="nav-link">Data Exposure</a></li>
+                <li><a href="#auth-bypass" class="nav-link">Auth Bypass</a></li>
+                <li><a href="#rate-limiting" class="nav-link">Rate Limiting</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <main class="main">
+        <div class="container">
+            <!-- Overview Section -->
+            <section id="overview" class="vulnerability-section active">
+                <h2><i class="fas fa-eye"></i> Overview</h2>
+                <div class="overview-grid">
+                    <div class="overview-card">
+                        <h3><i class="fas fa-bug text-red"></i> Vulnerable API</h3>
+                        <p>Demonstrates common security flaws found in real-world APIs</p>
+                        <ul>
+                            <li>SQL Injection vulnerabilities</li>
+                            <li>Broken authentication</li>
+                            <li>Missing authorization checks</li>
+                            <li>Excessive data exposure</li>
+                            <li>No rate limiting</li>
+                        </ul>
+                        <div class="api-endpoint">
+                            <strong>Base URL:</strong> <code>http://localhost:8001/vulnerable</code>
+                        </div>
+                    </div>
+                    <div class="overview-card">
+                        <h3><i class="fas fa-shield-alt text-green"></i> Secure API</h3>
+                        <p>Shows proper security implementations and best practices</p>
+                        <ul>
+                            <li>Parameterized queries</li>
+                            <li>Strong authentication</li>
+                            <li>Proper authorization</li>
+                            <li>Data filtering</li>
+                            <li>Rate limiting protection</li>
+                        </ul>
+                        <div class="api-endpoint">
+                            <strong>Base URL:</strong> <code>http://localhost:8000/secure</code>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="getting-started">
+                    <h3><i class="fas fa-play"></i> Getting Started</h3>
+                    <div class="steps">
+                        <div class="step">
+                            <div class="step-number">1</div>
+                            <div class="step-content">
+                                <h4>Start the APIs</h4>
+                                <pre><code class="language-bash">python -m src.shared.app_factory secure 8000
+python -m src.shared.app_factory vulnerable 8001</code></pre>
+                            </div>
+                        </div>
+                        <div class="step">
+                            <div class="step-number">2</div>
+                            <div class="step-content">
+                                <h4>Register a Test User</h4>
+                                <p>Use the forms below to create a user account for testing</p>
+                            </div>
+                        </div>
+                        <div class="step">
+                            <div class="step-number">3</div>
+                            <div class="step-content">
+                                <h4>Explore Vulnerabilities</h4>
+                                <p>Navigate through the tabs to see different vulnerability demonstrations</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SQL Injection Section -->
+            <section id="sql-injection" class="vulnerability-section">
+                <h2><i class="fas fa-database text-red"></i> SQL Injection (API2: Broken Authentication)</h2>
+                
+                <div class="vulnerability-explanation">
+                    <h3>What is SQL Injection?</h3>
+                    <p>SQL injection occurs when user input is directly concatenated into SQL queries without proper sanitization, allowing attackers to manipulate the query logic.</p>
+                </div>
+
+                <div class="demo-container">
+                    <div class="demo-section">
+                        <h3><i class="fas fa-bug"></i> Vulnerable Implementation</h3>
+                        <div class="code-block">
+                            <h4>Vulnerable Code:</h4>
+                            <pre><code class="language-python"># Vulnerable login function
+def authenticate_user(username, password):
+    query = f"SELECT * FROM users WHERE username = '{username}' AND password = '{password}'"
+    return database.execute(query)</code></pre>
+                        </div>
+                        
+                        <div class="exploit-demo">
+                            <h4>Try the Exploit:</h4>
+                            <form class="exploit-form" id="sql-injection-form">
+                                <div class="form-group">
+                                    <label>Username:</label>
+                                    <input type="text" id="sql-username" value="admin' OR '1'='1' --" placeholder="Enter malicious payload">
+                                </div>
+                                <div class="form-group">
+                                    <label>Password:</label>
+                                    <input type="password" id="sql-password" value="anything" placeholder="Any password">
+                                </div>
+                                <button type="submit" class="btn btn-danger">
+                                    <i class="fas fa-bug"></i> Test SQL Injection
+                                </button>
+                            </form>
+                            <div id="sql-injection-result" class="result-box"></div>
+                        </div>
+                    </div>
+
+                    <div class="demo-section">
+                        <h3><i class="fas fa-shield-alt"></i> Secure Implementation</h3>
+                        <div class="code-block">
+                            <h4>Secure Code:</h4>
+                            <pre><code class="language-python"># Secure login function
+def authenticate_user(username, password):
+    user = session.query(User).filter(User.username == username).first()
+    if user and user.check_password(password):
+        return user
+    return None</code></pre>
+                        </div>
+
+                        <div class="exploit-demo">
+                            <h4>Test Against Secure API:</h4>
+                            <form class="exploit-form" id="sql-injection-secure-form">
+                                <div class="form-group">
+                                    <label>Username:</label>
+                                    <input type="text" id="sql-username-secure" value="admin' OR '1'='1' --" placeholder="Same malicious payload">
+                                </div>
+                                <div class="form-group">
+                                    <label>Password:</label>
+                                    <input type="password" id="sql-password-secure" value="anything" placeholder="Any password">
+                                </div>
+                                <button type="submit" class="btn btn-success">
+                                    <i class="fas fa-shield-alt"></i> Test Against Secure API
+                                </button>
+                            </form>
+                            <div id="sql-injection-secure-result" class="result-box"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="explanation-box">
+                    <h3><i class="fas fa-lightbulb"></i> How the Mitigation Works</h3>
+                    <ul>
+                        <li><strong>Parameterized Queries:</strong> Using ORM prevents direct SQL concatenation</li>
+                        <li><strong>Input Validation:</strong> Proper data types and validation rules</li>
+                        <li><strong>Least Privilege:</strong> Database user has minimal required permissions</li>
+                        <li><strong>Error Handling:</strong> Generic error messages don't reveal database structure</li>
+                    </ul>
+                </div>
+            </section>
+
+            <!-- BOLA Section -->
+            <section id="bola" class="vulnerability-section">
+                <h2><i class="fas fa-user-shield text-red"></i> BOLA (API1: Broken Object Level Authorization)</h2>
+                
+                <div class="vulnerability-explanation">
+                    <h3>What is BOLA?</h3>
+                    <p>Broken Object Level Authorization occurs when an API doesn't properly verify that a user should have access to a specific object, allowing users to access other users' data.</p>
+                </div>
+
+                <div class="demo-container">
+                    <div class="demo-section">
+                        <h3><i class="fas fa-bug"></i> Vulnerable Implementation</h3>
+                        <div class="code-block">
+                            <h4>Vulnerable Code:</h4>
+                            <pre><code class="language-python"># No ownership check!
+@app.get("/users/{user_id}")
+def get_user(user_id: int):
+    user = database.get_user(user_id)
+    return user.to_dict()  # Returns any user's data</code></pre>
+                        </div>
+                        
+                        <div class="user-setup">
+                            <h4>Step 1: Create Test Users (or use existing users)</h4>
+                            <p class="note">💡 <strong>Note:</strong> Users with IDs 1-4 already exist in the database. You can create new users or try accessing existing user IDs directly.</p>
+                            <div class="user-forms">
+                                <form class="user-form" id="create-user-1">
+                                    <h5>User 1 (Victim)</h5>
+                                    <input type="text" name="username" value="victim" placeholder="Username">
+                                    <input type="email" name="email" value="victim@example.com" placeholder="Email">
+                                    <input type="password" name="password" value="password123" placeholder="Password">
+                                    <input type="text" name="full_name" value="Victim User" placeholder="Full Name">
+                                    <button type="submit" class="btn btn-primary">Create User 1</button>
+                                </form>
+                                <form class="user-form" id="create-user-2">
+                                    <h5>User 2 (Attacker)</h5>
+                                    <input type="text" name="username" value="attacker" placeholder="Username">
+                                    <input type="email" name="email" value="attacker@example.com" placeholder="Email">
+                                    <input type="password" name="password" value="password123" placeholder="Password">
+                                    <input type="text" name="full_name" value="Attacker User" placeholder="Full Name">
+                                    <button type="submit" class="btn btn-primary">Create User 2</button>
+                                </form>
+                            </div>
+                            <div id="user-creation-results" class="result-box"></div>
+                        </div>
+
+                        <div class="exploit-demo">
+                            <h4>Step 2: Login as Attacker and Access Victim's Data</h4>
+                            <form class="exploit-form" id="bola-login-form">
+                                <div class="form-group">
+                                    <label>Login as Attacker:</label>
+                                    <input type="text" id="bola-username" value="admin" placeholder="Username">
+                                    <input type="password" id="bola-password" value="admin" placeholder="Password">
+                                    <button type="button" id="bola-login-btn" class="btn btn-warning">Login as Attacker</button>
+                                </div>
+                            </form>
+                            
+                            <form class="exploit-form" id="bola-exploit-form" style="display: none;">
+                                <div class="form-group">
+                                    <label>Try to access User ID:</label>
+                                    <input type="number" id="bola-user-id" value="1" placeholder="User ID to access">
+                                    <button type="submit" class="btn btn-danger">
+                                        <i class="fas fa-bug"></i> Access Other User's Data
+                                    </button>
+                                </div>
+                            </form>
+                            <div id="bola-result" class="result-box"></div>
+                        </div>
+                    </div>
+
+                    <div class="demo-section">
+                        <h3><i class="fas fa-shield-alt"></i> Secure Implementation</h3>
+                        <div class="code-block">
+                            <h4>Secure Code:</h4>
+                            <pre><code class="language-python"># Proper authorization check
+@app.get("/users/{user_id}")
+def get_user(user_id: int, current_user = Depends(get_current_user)):
+    if current_user.id != user_id and not current_user.is_admin:
+        raise HTTPException(403, "Access denied")
+    user = database.get_user(user_id)
+    return user.to_dict()</code></pre>
+                        </div>
+
+                        <div class="exploit-demo">
+                            <h4>Test Against Secure API:</h4>
+                            <form class="exploit-form" id="bola-secure-form">
+                                <div class="form-group">
+                                    <label>Try same exploit on secure API:</label>
+                                    <input type="text" id="bola-secure-user-id" value="admin" placeholder="Target user" readonly>
+                                    <p class="note-small">💡 Secure API uses UUIDs, but the attack principle is the same</p>
+                                    <button type="submit" class="btn btn-success">
+                                        <i class="fas fa-shield-alt"></i> Test Against Secure API
+                                    </button>
+                                </div>
+                            </form>
+                            <div id="bola-secure-result" class="result-box"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="explanation-box">
+                    <h3><i class="fas fa-lightbulb"></i> How the Mitigation Works</h3>
+                    <ul>
+                        <li><strong>Authorization Checks:</strong> Verify user ownership before returning data</li>
+                        <li><strong>Role-Based Access:</strong> Implement proper role and permission systems</li>
+                        <li><strong>Resource Filtering:</strong> Only return resources the user owns</li>
+                        <li><strong>Audit Logging:</strong> Log access attempts for monitoring</li>
+                    </ul>
+                </div>
+            </section>
+
+            <!-- Mass Assignment Section -->
+            <section id="mass-assignment" class="vulnerability-section">
+                <h2><i class="fas fa-edit text-red"></i> Mass Assignment (API6: Mass Assignment)</h2>
+                
+                <div class="vulnerability-explanation">
+                    <h3>What is Mass Assignment?</h3>
+                    <p>Mass assignment occurs when an application automatically binds user input to internal objects without filtering, allowing attackers to modify unintended fields like admin privileges.</p>
+                </div>
+
+                <div class="demo-container">
+                    <div class="demo-section">
+                        <h3><i class="fas fa-bug"></i> Vulnerable Implementation</h3>
+                        <div class="code-block">
+                            <h4>Vulnerable Code:</h4>
+                            <pre><code class="language-python"># Dangerous: Updates ALL fields from user input
+@app.put("/users/{user_id}")
+def update_user(user_id: int, user_data: dict):
+    user = database.get_user(user_id)
+    for key, value in user_data.items():
+        setattr(user, key, value)  # Sets ANY field!
+    database.save(user)
+    return user.to_dict()</code></pre>
+                        </div>
+                        
+                        <div class="exploit-demo">
+                            <h4>Normal Profile Update:</h4>
+                            <form class="exploit-form" id="mass-assignment-normal">
+                                <div class="auth-section">
+                                    <h5>First, login to get a token:</h5>
+                                    <input type="text" id="ma-username" value="victim" placeholder="Username">
+                                    <input type="password" id="ma-password" value="password123" placeholder="Password">
+                                    <button type="button" id="ma-login-btn" class="btn btn-primary">Login</button>
+                                </div>
+                                
+                                <div id="ma-update-section" style="display: none;">
+                                    <h5>Update Profile (Normal):</h5>
+                                    <input type="text" id="ma-fullname" value="Updated Name" placeholder="Full Name">
+                                    <textarea id="ma-bio" placeholder="Bio">Just a regular user bio</textarea>
+                                    <button type="button" id="ma-normal-update" class="btn btn-primary">Normal Update</button>
+                                </div>
+                            </form>
+                            
+                            <div class="exploit-demo" id="ma-exploit-section" style="display: none;">
+                                <h4>Malicious Update (Mass Assignment):</h4>
+                                <form class="exploit-form" id="mass-assignment-exploit">
+                                    <div class="form-group">
+                                        <label>Malicious JSON payload:</label>
+                                        <textarea id="ma-payload" rows="6">{
+  "full_name": "I Am Admin Now",
+  "bio": "I hacked the system",
+  "is_admin": true,
+  "role": "admin"
+}</textarea>
+                                    </div>
+                                    <button type="submit" class="btn btn-danger">
+                                        <i class="fas fa-bug"></i> Exploit Mass Assignment
+                                    </button>
+                                </form>
+                            </div>
+                            <div id="mass-assignment-result" class="result-box"></div>
+                        </div>
+                    </div>
+
+                    <div class="demo-section">
+                        <h3><i class="fas fa-shield-alt"></i> Secure Implementation</h3>
+                        <div class="code-block">
+                            <h4>Secure Code:</h4>
+                            <pre><code class="language-python"># Safe: Only allows specific fields
+@app.put("/users/{user_id}")
+def update_user(user_id: int, user_data: UserUpdateModel):
+    user = database.get_user(user_id)
+    # Only update allowed fields
+    allowed_fields = ['full_name', 'bio', 'website']
+    for field in allowed_fields:
+        if hasattr(user_data, field):
+            setattr(user, field, getattr(user_data, field))
+    database.save(user)
+    return user.to_dict()</code></pre>
+                        </div>
+
+                        <div class="exploit-demo">
+                            <h4>Test Against Secure API:</h4>
+                            <form class="exploit-form" id="mass-assignment-secure">
+                                <div class="form-group">
+                                    <label>Same malicious payload:</label>
+                                    <textarea id="ma-secure-payload" rows="6">{
+  "full_name": "I Am Admin Now",  
+  "bio": "I hacked the system",
+  "is_admin": true,
+  "role": "admin"
+}</textarea>
+                                </div>
+                                <button type="submit" class="btn btn-success">
+                                    <i class="fas fa-shield-alt"></i> Test Against Secure API
+                                </button>
+                            </form>
+                            <div id="mass-assignment-secure-result" class="result-box"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="explanation-box">
+                    <h3><i class="fas fa-lightbulb"></i> How the Mitigation Works</h3>
+                    <ul>
+                        <li><strong>Field Whitelisting:</strong> Only allow specific fields to be updated</li>
+                        <li><strong>Data Models:</strong> Use strict data models with validation</li>
+                        <li><strong>Separate DTOs:</strong> Different models for input vs internal objects</li>
+                        <li><strong>Role Checks:</strong> Admin fields require admin privileges</li>
+                    </ul>
+                </div>
+            </section>
+
+            <!-- Data Exposure Section -->
+            <section id="data-exposure" class="vulnerability-section">
+                <h2><i class="fas fa-eye-slash text-red"></i> Excessive Data Exposure (API3)</h2>
+                
+                <div class="vulnerability-explanation">
+                    <h3>What is Excessive Data Exposure?</h3>
+                    <p>APIs often expose more data than necessary, including sensitive information that should be filtered based on user roles and context.</p>
+                </div>
+
+                <div class="demo-container">
+                    <div class="demo-section">
+                        <h3><i class="fas fa-bug"></i> Vulnerable Implementation</h3>
+                        <div class="code-block">
+                            <h4>Vulnerable Code:</h4>
+                            <pre><code class="language-python"># Returns ALL user fields including sensitive ones
+@app.get("/users/profile")
+def get_profile(current_user):
+    return {
+        "user": current_user.to_dict(),  # Exposes everything!
+        "session_token": current_user.session_token,
+        "failed_login_attempts": current_user.failed_login_attempts
+    }</code></pre>
+                        </div>
+                        
+                        <div class="exploit-demo">
+                            <h4>View Exposed Data:</h4>
+                            <form class="exploit-form" id="data-exposure-form">
+                                <div class="form-group">
+                                    <label>First, login to get access:</label>
+                                    <input type="text" id="de-username" value="victim" placeholder="Username">
+                                    <input type="password" id="de-password" value="password123" placeholder="Password">
+                                    <button type="button" id="de-login" class="btn btn-primary">Login & View Profile</button>
+                                </div>
+                            </form>
+                            <div id="data-exposure-result" class="result-box"></div>
+                        </div>
+                    </div>
+
+                    <div class="demo-section">
+                        <h3><i class="fas fa-shield-alt"></i> Secure Implementation</h3>
+                        <div class="code-block">
+                            <h4>Secure Code:</h4>
+                            <pre><code class="language-python"># Filters sensitive data based on context
+@app.get("/users/profile")
+def get_profile(current_user):
+    safe_fields = ['id', 'username', 'email', 'full_name', 'created_at']
+    return {
+        "user": {field: getattr(current_user, field) for field in safe_fields},
+        "profile_complete": bool(current_user.bio),
+        # No sensitive session or security data exposed
+    }</code></pre>
+                        </div>
+
+                        <div class="exploit-demo">
+                            <h4>Compare Secure Response:</h4>
+                            <button type="button" id="de-secure-test" class="btn btn-success">
+                                <i class="fas fa-shield-alt"></i> View Secure Profile Data
+                            </button>
+                            <div id="data-exposure-secure-result" class="result-box"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="explanation-box">
+                    <h3><i class="fas fa-lightbulb"></i> How the Mitigation Works</h3>
+                    <ul>
+                        <li><strong>Field Filtering:</strong> Only return necessary fields for each context</li>
+                        <li><strong>Role-Based Data:</strong> Different data sets for different user roles</li>
+                        <li><strong>Data Classification:</strong> Identify and protect sensitive data</li>
+                        <li><strong>API Documentation:</strong> Clearly specify what data is returned</li>
+                    </ul>
+                </div>
+            </section>
+
+            <!-- Authentication Bypass Section -->
+            <section id="auth-bypass" class="vulnerability-section">
+                <h2><i class="fas fa-key text-red"></i> Authentication Bypass (API2)</h2>
+                
+                <div class="vulnerability-explanation">
+                    <h3>What is Authentication Bypass?</h3>
+                    <p>Weak or missing authentication mechanisms allow attackers to access protected resources without proper credentials.</p>
+                </div>
+
+                <div class="demo-container">
+                    <div class="demo-section">
+                        <h3><i class="fas fa-bug"></i> Vulnerable Implementation</h3>
+                        <div class="code-block">
+                            <h4>Vulnerable Code:</h4>
+                            <pre><code class="language-python"># Weak JWT validation
+def verify_token(token):
+    try:
+        # No signature verification!
+        payload = jwt.decode(token, verify=False)
+        return payload
+    except:
+        return None</code></pre>
+                        </div>
+                        
+                        <div class="exploit-demo">
+                            <h4>Create Fake JWT Token:</h4>
+                            <form class="exploit-form" id="auth-bypass-form">
+                                <div class="form-group">
+                                    <label>Fake JWT Payload:</label>
+                                    <textarea id="fake-jwt-payload" rows="6">{
+  "sub": "999",
+  "username": "fakeadmin",
+  "is_admin": true,
+  "role": "admin",
+  "exp": 9999999999
+}</textarea>
+                                </div>
+                                <button type="submit" class="btn btn-danger">
+                                    <i class="fas fa-bug"></i> Create Fake Token & Access API
+                                </button>
+                            </form>
+                            <div id="auth-bypass-result" class="result-box"></div>
+                        </div>
+                    </div>
+
+                    <div class="demo-section">
+                        <h3><i class="fas fa-shield-alt"></i> Secure Implementation</h3>
+                        <div class="code-block">
+                            <h4>Secure Code:</h4>
+                            <pre><code class="language-python"># Proper JWT validation
+def verify_token(token):
+    try:
+        payload = jwt.decode(
+            token, 
+            SECRET_KEY,  # Proper secret verification
+            algorithms=['HS256']  # Specified algorithm
+        )
+        return payload
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(401, "Token expired")
+    except jwt.InvalidTokenError:
+        raise HTTPException(401, "Invalid token")</code></pre>
+                        </div>
+
+                        <div class="exploit-demo">
+                            <h4>Test Against Secure API:</h4>
+                            <button type="button" id="auth-bypass-secure" class="btn btn-success">
+                                <i class="fas fa-shield-alt"></i> Try Fake Token on Secure API
+                            </button>
+                            <div id="auth-bypass-secure-result" class="result-box"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="explanation-box">
+                    <h3><i class="fas fa-lightbulb"></i> How the Mitigation Works</h3>
+                    <ul>
+                        <li><strong>Signature Verification:</strong> Always verify JWT signatures with secret keys</li>
+                        <li><strong>Algorithm Specification:</strong> Explicitly specify allowed algorithms</li>
+                        <li><strong>Token Expiration:</strong> Enforce reasonable token lifetimes</li>
+                        <li><strong>Secure Secrets:</strong> Use strong, randomly generated secret keys</li>
+                    </ul>
+                </div>
+            </section>
+
+            <!-- Rate Limiting Section -->
+            <section id="rate-limiting" class="vulnerability-section">
+                <h2><i class="fas fa-tachometer-alt text-red"></i> Rate Limiting (API4)</h2>
+                
+                <div class="vulnerability-explanation">
+                    <h3>What is Rate Limiting?</h3>
+                    <p>Without proper rate limiting, APIs are vulnerable to abuse, DoS attacks, and resource exhaustion.</p>
+                </div>
+
+                <div class="demo-container">
+                    <div class="demo-section">
+                        <h3><i class="fas fa-bug"></i> No Rate Limiting</h3>
+                        <div class="code-block">
+                            <h4>Vulnerable Code:</h4>
+                            <pre><code class="language-python"># No rate limiting at all
+@app.post("/auth/login")
+def login(credentials):
+    # Allows unlimited login attempts
+    user = authenticate(credentials.username, credentials.password)
+    if user:
+        return generate_token(user)
+    raise HTTPException(401, "Invalid credentials")</code></pre>
+                        </div>
+                        
+                        <div class="exploit-demo">
+                            <h4>Spam Requests Test:</h4>
+                            <form class="exploit-form" id="rate-limit-test">
+                                <div class="form-group">
+                                    <label>Number of requests to send:</label>
+                                    <input type="number" id="request-count" value="20" min="1" max="50">
+                                    <label>Endpoint to test:</label>
+                                    <select id="endpoint-select">
+                                        <option value="/vulnerable/auth/login">Login Endpoint</option>
+                                        <option value="/vulnerable/users/profile">Profile Endpoint</option>
+                                    </select>
+                                </div>
+                                <button type="submit" class="btn btn-danger">
+                                    <i class="fas fa-bug"></i> Spam Vulnerable API
+                                </button>
+                            </form>
+                            <div id="rate-limit-result" class="result-box"></div>
+                        </div>
+                    </div>
+
+                    <div class="demo-section">
+                        <h3><i class="fas fa-shield-alt"></i> Rate Limited</h3>
+                        <div class="code-block">
+                            <h4>Secure Code:</h4>
+                            <pre><code class="language-python"># With rate limiting middleware
+@app.post("/auth/login")
+@rate_limit("5 per minute")  # Max 5 attempts per minute
+def login(credentials):
+    user = authenticate(credentials.username, credentials.password)
+    if user:
+        return generate_token(user)
+    raise HTTPException(401, "Invalid credentials")</code></pre>
+                        </div>
+
+                        <div class="exploit-demo">
+                            <h4>Test Rate Limited API:</h4>
+                            <form class="exploit-form" id="rate-limit-secure-test">
+                                <div class="form-group">
+                                    <label>Number of requests to send:</label>
+                                    <input type="number" id="secure-request-count" value="20" min="1" max="50">
+                                </div>
+                                <button type="submit" class="btn btn-success">
+                                    <i class="fas fa-shield-alt"></i> Test Secure API Rate Limits
+                                </button>
+                            </form>
+                            <div id="rate-limit-secure-result" class="result-box"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="explanation-box">
+                    <h3><i class="fas fa-lightbulb"></i> How the Mitigation Works</h3>
+                    <ul>
+                        <li><strong>Request Counting:</strong> Track requests per IP/user over time windows</li>
+                        <li><strong>Tiered Limits:</strong> Different limits for different endpoints and user types</li>
+                        <li><strong>Graceful Degradation:</strong> Return proper HTTP 429 responses</li>
+                        <li><strong>Monitoring:</strong> Alert on unusual traffic patterns</li>
+                    </ul>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <footer class="footer">
+        <div class="container">
+            <p>&copy; 2025 API Security Playground - Educational purposes only</p>
+            <p>Based on OWASP API Security Top 10</p>
+        </div>
+    </footer>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
