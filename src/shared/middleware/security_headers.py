@@ -248,7 +248,9 @@ class CORSConfigurationMiddleware:
             # Secure CORS configuration
             return {
                 "allow_origins": [
+                    "http://localhost:3000",   # LOCAL DEV: Allow HTTP for local development
                     "https://localhost:3000",
+                    "http://127.0.0.1:3000",  # LOCAL DEV: Allow HTTP for local development  
                     "https://127.0.0.1:3000",
                     "https://api-security-playground.com"
                 ],  # SECURE: Specific allowed origins

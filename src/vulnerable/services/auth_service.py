@@ -9,6 +9,7 @@ from typing import Optional, Dict, Any
 
 import jwt
 from sqlalchemy.orm import Session
+from sqlalchemy import text
 
 from src.vulnerable.models.user import VulnerableUser as User
 
@@ -57,52 +58,70 @@ class VulnerableAuthService:
             }
     
     def authenticate_user(self, username: str, password: str) -> Optional[Dict[str, Any]]:
-        """VULNERABILITY: No rate limiting, timing attacks, information disclosure"""
+        """VULNERABILITY: SQL Injection, no rate limiting, timing attacks, information disclosure"""
         try:
-            # VULNERABILITY: No rate limiting on login attempts
-            user = self.db.query(User).filter(User.username == username).first()
+            # VULNERABILITY: Raw SQL query construction - SQL INJECTION!
+            raw_sql = f"""
+                SELECT id, username, email, full_name, bio, website, avatar_url, 
+                       is_admin, is_active, role, created_at, updated_at, last_login, 
+                       failed_login_attempts, session_token, reset_token, password_hash
+                FROM vulnerable_users 
+                WHERE username = '{username}' AND password_hash = '{hashlib.md5(password.encode()).hexdigest()}'
+            """
             
-            if not user:
+            # VULNERABILITY: Execute raw SQL with user input
+            result = self.db.execute(text(raw_sql))
+            user_row = result.fetchone()
+            
+            if not user_row:
                 # VULNERABILITY: Different response time reveals user existence
                 time.sleep(0.1)  # Artificial delay that's still detectable
                 return {
                     "success": False,
-                    "error": f"User '{username}' does not exist",  # Information disclosure
-                    "code": "USER_NOT_FOUND"
+                    "error": f"Invalid username or password",  # Information disclosure
+                    "code": "INVALID_CREDENTIALS",
+                    "debug_sql": raw_sql  # VULNERABILITY: Exposes SQL query
                 }
             
-            # VULNERABILITY: Timing attack - password check happens immediately
-            if not user.check_password(password):
-                user.failed_login_attempts += 1
-                self.db.commit()
-                
-                return {
-                    "success": False,
-                    "error": "Invalid password",
-                    "failed_attempts": user.failed_login_attempts,  # Information disclosure
-                    "code": "INVALID_PASSWORD"
-                }
-            
-            # VULNERABILITY: No account lockout mechanism
-            user.failed_login_attempts = 0
-            user.last_login = datetime.utcnow()
+            # Create user object from raw SQL result
+            user_data = {
+                "id": user_row[0],
+                "username": user_row[1],
+                "email": user_row[2],
+                "full_name": user_row[3],
+                "bio": user_row[4],
+                "website": user_row[5],
+                "avatar_url": user_row[6],
+                "is_admin": bool(user_row[7]),
+                "is_active": bool(user_row[8]),
+                "role": user_row[9],
+                "created_at": user_row[10],
+                "updated_at": user_row[11],
+                "last_login": user_row[12],
+                "failed_login_attempts": user_row[13],
+                "session_token": user_row[14],
+                "reset_token": user_row[15]
+            }
             
             # VULNERABILITY: Weak session token generation
-            session_token = self._generate_weak_session_token(user.id)
-            user.session_token = session_token
+            session_token = self._generate_weak_session_token(user_data["id"])
             
+            # Update session token in database (vulnerable raw SQL again)
+            update_sql = f"UPDATE vulnerable_users SET session_token = '{session_token}', last_login = datetime('now') WHERE id = {user_data['id']}"
+            self.db.execute(text(update_sql))
             self.db.commit()
             
             # Generate JWT token
-            jwt_token = self._generate_jwt_token(user)
+            jwt_token = self._generate_jwt_token_from_data(user_data)
             
             return {
                 "success": True,
                 "access_token": jwt_token,
                 "token_type": "bearer",
                 "expires_in": self.JWT_EXPIRATION_HOURS * 3600,
-                "user": user.to_dict(),  # Exposes sensitive fields
-                "session_token": session_token  # VULNERABILITY: Exposes session token
+                "user": user_data,  # Exposes sensitive fields
+                "session_token": session_token,  # VULNERABILITY: Exposes session token
+                "login_time": "2023-09-26T10:00:00Z"  # Static time for consistency
             }
             
         except Exception as e:
@@ -122,6 +141,20 @@ class VulnerableAuthService:
             "role": user.role,          # Sensitive info in JWT
             "iat": datetime.utcnow(),
             "exp": datetime.utcnow() + timedelta(hours=self.JWT_EXPIRATION_HOURS)
+        }
+        
+        # VULNERABILITY: Weak secret and no algorithm specification
+        return jwt.encode(payload, self.JWT_SECRET, algorithm="HS256")
+    
+    def _generate_jwt_token_from_data(self, user_data: Dict[str, Any]) -> str:
+        """VULNERABILITY: Weak JWT generation from user data"""
+        payload = {
+            "sub": str(user_data["id"]),
+            "username": user_data["username"],
+            "is_admin": user_data["is_admin"],  # Sensitive info in JWT
+            "role": user_data["role"],          # Sensitive info in JWT
+            "iat": int(time.time()),
+            "exp": int(time.time()) + (self.JWT_EXPIRATION_HOURS * 3600)
         }
         
         # VULNERABILITY: Weak secret and no algorithm specification
