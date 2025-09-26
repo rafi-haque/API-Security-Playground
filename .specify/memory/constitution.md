@@ -1,50 +1,67 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!--
+Sync Impact Report:
+- Version change: N/A → 1.0.0 (Initial constitution)
+- Modified principles: N/A (New constitution)
+- Added sections: Core Principles (P1-P4), Security Requirements, Development Workflow, Governance
+- Removed sections: N/A
+- Templates requiring updates: 
+  ✅ plan-template.md (constitution check section ready)
+  ✅ spec-template.md (educational focus alignment verified)
+  ✅ tasks-template.md (security and documentation tasks compatible)
+- Follow-up TODOs: None
+-->
+
+# API Security Playground Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### P1. Educational Integrity
+The primary goal is to demonstrate and document vulnerabilities from the OWASP API Security Top 10 list. All intentionally vulnerable code MUST be clearly labeled and accompanied by a corresponding secure patch (or repository/branch).
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+**Rationale**: This ensures the project delivers its core educational and portfolio value, demonstrating both offensive (Red Team) and defensive (Blue Team) skills.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### P2. Safety & Isolation
+The vulnerable API MUST be deployed to a secure, isolated, and self-contained environment (e.g., a specific instance on Heroku/Azure). Access MUST be restricted to the developer (you) and authorized testers only.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+**Rationale**: NEVER expose an intentionally vulnerable system to the public internet without robust access controls. This prevents misuse and ensures ethical practice.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### P3. Toolchain Compliance
+All development work MUST leverage the professional tools provided by the GitHub Student Developer Pack (e.g., JetBrains IDEs for code, Postman Pro for testing/documentation).
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+**Rationale**: This is a portfolio project; demonstrating the use of industry-standard professional tools is a non-negotiable showcase requirement.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### P4. Complete Documentation
+Every endpoint and every vulnerability MUST have a corresponding, detailed Postman request in the public collection (vulnerable test) and an explanation of the fix (secure test). All project repositories MUST include a comprehensive README.md.
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+**Rationale**: The quality of documentation is as important as the code itself for a professional portfolio.
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+## Security Requirements
+
+All development activities MUST adhere to ethical hacking principles:
+- Vulnerable code is for educational demonstration only
+- No exploitation of third-party systems or services
+- Clear separation between vulnerable and secure implementations
+- Proper access controls and environment isolation
+- Documentation of security fixes and best practices
+
+## Development Workflow
+
+All features and vulnerability demonstrations MUST follow this workflow:
+1. **Specification**: Define the vulnerability or feature in `/specs/` directory
+2. **Planning**: Create implementation plan following constitution principles
+3. **Implementation**: Develop both vulnerable and secure versions
+4. **Documentation**: Create comprehensive Postman collections and README updates
+5. **Testing**: Verify both vulnerable behavior and secure fixes
+6. **Review**: Ensure compliance with all four core principles
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+This constitution supersedes all other development practices. All implementation plans, specifications, and code reviews MUST verify compliance with the four core principles.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+Amendments to this constitution require:
+- Documentation of the proposed change and rationale
+- Version increment following semantic versioning
+- Migration plan for affected templates and documentation
+- Validation that changes align with the project's educational and portfolio objectives
+
+**Version**: 1.0.0 | **Ratified**: 2025-09-26 | **Last Amended**: 2025-09-26

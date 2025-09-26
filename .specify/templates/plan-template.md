@@ -47,7 +47,10 @@
 ## Constitution Check
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-[Gates determined based on constitution file]
+- **P1. Educational Integrity**: Does this feature demonstrate OWASP API Security vulnerabilities with both vulnerable and secure implementations?
+- **P2. Safety & Isolation**: Will the vulnerable implementation be deployed in an isolated, controlled environment with restricted access?
+- **P3. Toolchain Compliance**: Are we using GitHub Student Developer Pack tools (JetBrains IDEs, Postman Pro) for development and testing?
+- **P4. Complete Documentation**: Will this feature include comprehensive Postman collections and detailed README documentation?
 
 ## Project Structure
 
