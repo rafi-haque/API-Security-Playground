@@ -7,7 +7,7 @@ import pytest
 import asyncio
 from httpx import AsyncClient
 from typing import Dict, Any, List
-from src.shared.app_factory import AppFactory
+from src.shared.app_factory import ApplicationFactory
 from datetime import datetime, timedelta
 
 
@@ -17,17 +17,17 @@ class TestTaskEndpointsContract:
     @pytest.fixture
     async def vulnerable_client(self):
         """Create vulnerable API client"""
-        factory = AppFactory()
-        app = factory.create_app(version="vulnerable")
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        factory = ApplicationFactory()
+        vulnerable_app = factory.create_vulnerable_app()
+        async with AsyncClient(app=vulnerable_app, base_url="http://test") as client:
             yield client
     
     @pytest.fixture
     async def secure_client(self):
         """Create secure API client"""
-        factory = AppFactory()
-        app = factory.create_app(version="secure")
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        factory = ApplicationFactory()
+        secure_app = factory.create_secure_app()
+        async with AsyncClient(app=secure_app, base_url="http://test") as client:
             yield client
     
     @pytest.fixture

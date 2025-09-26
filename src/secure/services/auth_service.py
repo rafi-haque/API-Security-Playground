@@ -12,7 +12,7 @@ import bcrypt
 from sqlalchemy.orm import Session
 import time
 
-from src.secure.models.user import User
+from src.secure.models.user import SecureUser as User
 
 
 class SecureAuthService:

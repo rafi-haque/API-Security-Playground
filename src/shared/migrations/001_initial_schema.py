@@ -9,8 +9,8 @@ from src.shared.database import vulnerable_db, secure_db, Base
 def create_vulnerable_tables():
     """Create tables for vulnerable version"""
     # Import models to register them with Base
-    from src.vulnerable.models.user import User as VulnerableUser
-    from src.vulnerable.models.task import Task as VulnerableTask
+    from src.vulnerable.models.user import VulnerableUser
+    from src.vulnerable.models.task import VulnerableTask
     
     # Create all tables
     Base.metadata.create_all(bind=vulnerable_db.engine)
@@ -21,8 +21,8 @@ def create_vulnerable_tables():
 def create_secure_tables():
     """Create tables for secure version"""
     # Import models to register them with Base
-    from src.secure.models.user import User as SecureUser
-    from src.secure.models.task import Task as SecureTask
+    from src.secure.models.user import SecureUser
+    from src.secure.models.task import SecureTask
     
     # Create all tables
     Base.metadata.create_all(bind=secure_db.engine)
@@ -32,8 +32,8 @@ def create_secure_tables():
 
 def seed_vulnerable_data():
     """Seed vulnerable database with test data"""
-    from src.vulnerable.models.user import User as VulnerableUser
-    from src.vulnerable.models.task import Task as VulnerableTask
+    from src.vulnerable.models.user import VulnerableUser
+    from src.vulnerable.models.task import VulnerableTask
     
     session = vulnerable_db.SessionLocal()
     
@@ -89,8 +89,8 @@ def seed_vulnerable_data():
 
 def seed_secure_data():
     """Seed secure database with test data"""
-    from src.secure.models.user import User as SecureUser
-    from src.secure.models.task import Task as SecureTask
+    from src.secure.models.user import SecureUser
+    from src.secure.models.task import SecureTask
     
     session = secure_db.SessionLocal()
     

@@ -174,6 +174,18 @@ class SecurityLogger:
         error_console.setFormatter(error_formatter)
         self.error_logger.addHandler(error_console)
     
+    def setup_file_logging(self, log_file_path: str):
+        """Setup file logging - compatibility method for app_factory"""
+        log_path = Path(log_file_path)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        self._setup_file_handlers(10 * 1024 * 1024, 5)  # 10MB, 5 backups
+    
+    def setup_audit_logging(self, audit_file_path: str):
+        """Setup audit logging - compatibility method for app_factory"""
+        audit_path = Path(audit_file_path)
+        audit_path.parent.mkdir(parents=True, exist_ok=True)
+        # Audit logging is already handled by _setup_file_handlers
+    
     def _setup_file_handlers(self, max_size: int, backup_count: int):
         """Setup file logging handlers"""
         

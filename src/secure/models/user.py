@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any
 
-from sqlalchemy import Column, String, Boolean, DateTime, Text
+from sqlalchemy import Column, String, Boolean, DateTime, Text, Integer
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship, validates
 from sqlalchemy.ext.hybrid import hybrid_property
@@ -17,7 +17,7 @@ import re
 from src.shared.database import Base
 
 
-class User(Base):
+class SecureUser(Base):
     """Secure User model with proper security controls"""
     __tablename__ = "secure_users"
     
@@ -56,7 +56,7 @@ class User(Base):
     _password_reset_expires = Column("password_reset_expires", DateTime)
     
     # Relationships with proper validation
-    tasks = relationship("Task", back_populates="owner", cascade="all, delete-orphan")
+    tasks = relationship("SecureTask", back_populates="owner", cascade="all, delete-orphan")
     
     def __init__(self, username: str, email: str, password: str, full_name: str, **kwargs):
         """SECURE: Controlled initialization with validation"""

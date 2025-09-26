@@ -21,36 +21,49 @@ class TestUserFlowIntegration:
         }
         
         registration_response = vulnerable_client.post("/vulnerable/auth/register", json=user_data)
+        if registration_response.status_code != 201:
+            print(f"Response status: {registration_response.status_code}")
+            print(f"Response body: {registration_response.text}")
         assert registration_response.status_code == 201
         
-        user_info = registration_response.json()
+        response_data = registration_response.json()
+        assert "user" in response_data
+        user_info = response_data["user"]
         assert "id" in user_info
         assert user_info["username"] == user_data["username"]
         assert user_info["email"] == user_data["email"]
         user_id = user_info["id"]
         
         # Step 2: Login with registered credentials
-        login_response = vulnerable_client.post("/vulnerable/auth/login", data={
+        login_response = vulnerable_client.post("/vulnerable/auth/login", json={
             "username": user_data["username"],
             "password": user_data["password"]
         })
+        if login_response.status_code != 200:
+            print(f"Login response status: {login_response.status_code}")
+            print(f"Login response body: {login_response.text}")
         assert login_response.status_code == 200
         
         login_info = login_response.json()
+        print(f"Login response: {login_info}")
         assert "access_token" in login_info
         assert "token_type" in login_info
         token = login_info["access_token"]
+        print(f"Token: {token}")
         
         # Step 3: Access protected profile endpoint
         profile_response = vulnerable_client.get(
-            "/vulnerable/users/me",
+            "/vulnerable/users/profile",
             headers={"Authorization": f"Bearer {token}"}
         )
+        if profile_response.status_code != 200:
+            print(f"Profile response status: {profile_response.status_code}")
+            print(f"Profile response body: {profile_response.text}")
         assert profile_response.status_code == 200
         
         profile_data = profile_response.json()
-        assert profile_data["username"] == user_data["username"]
-        assert profile_data["email"] == user_data["email"]
+        assert profile_data["user"]["username"] == user_data["username"]
+        assert profile_data["user"]["email"] == user_data["email"]
         
         # Step 4: Update profile information
         updated_profile = {
@@ -60,7 +73,7 @@ class TestUserFlowIntegration:
         }
         
         update_response = vulnerable_client.put(
-            f"/vulnerable/users/{user_id}",
+            "/vulnerable/users/profile",
             json=updated_profile,
             headers={"Authorization": f"Bearer {token}"}
         )
@@ -68,14 +81,14 @@ class TestUserFlowIntegration:
         
         # Step 5: Verify profile was updated
         updated_profile_response = vulnerable_client.get(
-            f"/vulnerable/users/{user_id}",
+            "/vulnerable/users/profile",
             headers={"Authorization": f"Bearer {token}"}
         )
         assert updated_profile_response.status_code == 200
         
         updated_data = updated_profile_response.json()
-        assert updated_data["full_name"] == updated_profile["full_name"]
-        assert updated_data["bio"] == updated_profile["bio"]
+        assert updated_data["user"]["full_name"] == updated_profile["full_name"]
+        assert updated_data["user"]["bio"] == updated_profile["bio"]
         
         # Step 6: Test logout (if implemented)
         logout_response = vulnerable_client.post(

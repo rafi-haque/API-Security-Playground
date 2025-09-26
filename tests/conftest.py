@@ -14,6 +14,24 @@ from sqlalchemy.pool import StaticPool
 
 from src.shared.database import Base, get_vulnerable_db, get_secure_db
 
+# Import all models to ensure they are registered with Base
+from src.vulnerable.models.user import VulnerableUser
+from src.vulnerable.models.task import VulnerableTask
+from src.secure.models.user import SecureUser
+from src.secure.models.task import SecureTask
+
+
+class TestUser:
+    """Test user data for testing"""
+    def __init__(self, username: str, email: str, password: str = "testpass123", full_name: str = "Test User"):
+        self.username = username
+        self.email = email
+        self.password = password
+        self.full_name = full_name
+        self.bio = "Test user bio"
+        self.website = "https://example.com"
+        self.is_active = True
+
 
 @pytest.fixture(scope="session")
 def test_database_url() -> str:
@@ -79,31 +97,41 @@ def secure_db_session(secure_test_engine):
 @pytest.fixture
 def vulnerable_client(vulnerable_db_session) -> Generator[TestClient, None, None]:
     """FastAPI test client with vulnerable database"""
-    # This will be implemented once we have the FastAPI app
-    # For now, create placeholder that will be updated
+    from src.shared.app_factory import create_vulnerable_app
+    from src.shared.database import get_vulnerable_db
+    
     def override_get_db():
         try:
             yield vulnerable_db_session
         finally:
-            vulnerable_db_session.close()
+            pass  # Session cleanup handled by fixture
     
-    # Placeholder - will be updated when app is created
-    yield None
+    # Create vulnerable app and override database dependency
+    app = create_vulnerable_app()
+    app.dependency_overrides[get_vulnerable_db] = override_get_db
+    
+    with TestClient(app) as client:
+        yield client
 
 
 @pytest.fixture
 def secure_client(secure_db_session) -> Generator[TestClient, None, None]:
     """FastAPI test client with secure database"""
-    # This will be implemented once we have the FastAPI app
-    # For now, create placeholder that will be updated
+    from src.shared.app_factory import create_secure_app
+    from src.shared.database import get_secure_db
+    
     def override_get_db():
         try:
             yield secure_db_session
         finally:
-            secure_db_session.close()
+            pass  # Session cleanup handled by fixture
     
-    # Placeholder - will be updated when app is created
-    yield None
+    # Create secure app and override database dependency
+    app = create_secure_app()
+    app.dependency_overrides[get_secure_db] = override_get_db
+    
+    with TestClient(app) as client:
+        yield client
 
 
 @pytest.fixture
@@ -219,3 +247,27 @@ def setup_test_environment():
     for key in ["TESTING", "DATABASE_URL", "JWT_SECRET_KEY"]:
         if key in os.environ:
             del os.environ[key]
+
+
+def get_test_user_token(client: TestClient, username: str = "testuser", password: str = "testpass123") -> str:
+    """Get JWT token for test user"""
+    login_data = {
+        "username": username,
+        "password": password
+    }
+    
+    # First try to register the user
+    register_data = {
+        "username": username,
+        "email": f"{username}@test.com",
+        "password": password,
+        "full_name": "Test User"
+    }
+    client.post("/api/auth/register", json=register_data)
+    
+    # Then login to get token
+    response = client.post("/api/auth/login", json=login_data)
+    if response.status_code == 200:
+        return response.json()["access_token"]
+    else:
+        raise Exception(f"Failed to get test token: {response.text}")

@@ -13,16 +13,16 @@ import uuid
 from datetime import datetime
 import mimetypes
 
-from src.shared.database.connection import get_db
+from src.shared.database import get_secure_db
 from src.secure.services.auth_service import SecureAuthService
-from src.secure.models.user import User
+from src.secure.models.user import SecureUser as User
 from src.shared.middleware.auth import create_auth_dependency
 
 # Create router
-router = APIRouter(prefix="/users", tags=["users"])
+router = APIRouter(tags=["users"])
 
 # Create auth dependencies
-auth_deps = create_auth_dependency(SecureAuthService, get_db)
+auth_deps = create_auth_dependency(SecureAuthService, get_secure_db)
 
 
 # Request/Response Models with Validation
@@ -173,25 +173,24 @@ async def get_current_user_profile(
 
 
 @router.put("/profile", response_model=UserResponse)
-async def update_current_user_profile(
+async def update_user_profile(
     request: UserUpdateRequest,
     current_user = Depends(auth_deps["get_current_active_user"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_secure_db)
 ) -> UserResponse:
     """
-    SECURE: Controlled profile update with field whitelisting
+    SECURE: Profile update with proper validation and authorization
     """
     try:
-        # SECURE: Only update allowed fields
+        # SECURE: Only update allowed fields from request
         if request.full_name is not None:
             current_user.full_name = request.full_name
-        
         if request.bio is not None:
             current_user.bio = request.bio
-        
         if request.website is not None:
             current_user.website = request.website
         
+        current_user.updated_at = datetime.utcnow()
         db.commit()
         
         return UserResponse.from_orm(current_user)
@@ -204,62 +203,271 @@ async def update_current_user_profile(
         )
 
 
-@router.post("/avatar/upload")
-async def upload_avatar_file(
+@router.post("/avatar", response_model=Dict[str, Any])
+async def upload_avatar(
     file: UploadFile = File(...),
     current_user = Depends(auth_deps["get_current_active_user"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_secure_db)
 ) -> Dict[str, Any]:
     """
     SECURE: Safe file upload with comprehensive validation
     """
     try:
-        # SECURE: Validate file presence
+        # SECURE: Validate file size before reading
         if not file.filename:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="No file provided"
+                detail="No file selected"
             )
         
-        # SECURE: Validate filename
+        # SECURE: Check filename safety
         if not is_safe_filename(file.filename):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid filename"
             )
         
-        # SECURE: Validate file extension
         file_extension = get_safe_file_extension(file.filename)
+        
+        # SECURE: Validate file extension
         if file_extension not in ALLOWED_EXTENSIONS:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"File type not allowed. Allowed types: {', '.join(ALLOWED_EXTENSIONS)}"
             )
         
-        # SECURE: Validate MIME type
-        mime_type = file.content_type
-        if not mime_type or not mime_type.startswith('image/'):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="File must be an image"
-            )
-        
-        # Read file content
+        # SECURE: Read and validate file content
         content = await file.read()
         
-        # SECURE: Validate file size
+        # SECURE: Check file size
         if len(content) > MAX_FILE_SIZE:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                 detail=f"File too large. Maximum size: {MAX_FILE_SIZE // (1024*1024)}MB"
             )
         
-        # SECURE: Validate file content (basic check)
-        if len(content) < 100:  # Too small to be a valid image
+        # SECURE: Validate file content (magic bytes)
+        if not content.startswith((b'\xff\xd8\xff', b'\x89PNG', b'GIF87a', b'GIF89a')):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid file content"
             )
         
         # SECURE: Generate safe filename
-        file_id = str(uuid.uuid4())\n        safe_filename = f\"{file_id}{file_extension}\"\n        \n        # SECURE: Create user-specific directory\n        user_upload_dir = os.path.join(UPLOAD_DIR, str(current_user.id))\n        os.makedirs(user_upload_dir, exist_ok=True)\n        \n        file_path = os.path.join(user_upload_dir, safe_filename)\n        \n        # Save file\n        with open(file_path, \"wb\") as f:\n            f.write(content)\n        \n        # Update user avatar URL\n        current_user.avatar_url = f\"/static/avatars/{current_user.id}/{safe_filename}\"\n        db.commit()\n        \n        return {\n            \"message\": \"Avatar uploaded successfully\",\n            \"avatar_url\": current_user.avatar_url\n        }\n        \n    except HTTPException:\n        raise\n    except Exception:\n        raise HTTPException(\n            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,\n            detail=\"File upload failed. Please try again.\"\n        )\n\n\n@router.get(\"/{user_id}\", response_model=PublicUserResponse)\nasync def get_user_by_id(\n    user_id: str,\n    current_user = Depends(auth_deps[\"optional_auth\"]),\n    db: Session = Depends(get_db)\n) -> PublicUserResponse:\n    \"\"\"\n    SECURE: Public user profile with controlled data exposure\n    \"\"\"\n    try:\n        # SECURE: Validate UUID format\n        uuid.UUID(user_id)\n    except ValueError:\n        raise HTTPException(\n            status_code=status.HTTP_400_BAD_REQUEST,\n            detail=\"Invalid user ID format\"\n        )\n    \n    user = db.query(User).filter(User.id == user_id).first()\n    \n    if not user:\n        raise HTTPException(\n            status_code=status.HTTP_404_NOT_FOUND,\n            detail=\"User not found\"\n        )\n    \n    # SECURE: Only show active users publicly\n    if not user.is_active:\n        raise HTTPException(\n            status_code=status.HTTP_404_NOT_FOUND,\n            detail=\"User not found\"\n        )\n    \n    return PublicUserResponse.from_orm(user)\n\n\n@router.get(\"/\", response_model=List[PublicUserResponse])\nasync def list_users(\n    limit: int = Query(10, ge=1, le=50),  # SECURE: Strict limits\n    offset: int = Query(0, ge=0),\n    current_user = Depends(auth_deps[\"get_current_active_user\"]),  # SECURE: Require auth\n    db: Session = Depends(get_db)\n) -> List[PublicUserResponse]:\n    \"\"\"\n    SECURE: Paginated user listing with authentication required\n    \"\"\"\n    # SECURE: Only return active users\n    query = db.query(User).filter(User.is_active == True)\n    users = query.offset(offset).limit(limit).all()\n    \n    return [PublicUserResponse.from_orm(user) for user in users]\n\n\n@router.post(\"/search\", response_model=List[PublicUserResponse])\nasync def search_users(\n    request: UserSearchRequest,\n    current_user = Depends(auth_deps[\"get_current_active_user\"]),  # SECURE: Require auth\n    db: Session = Depends(get_db)\n) -> List[PublicUserResponse]:\n    \"\"\"\n    SECURE: Safe user search with parameterized queries\n    \"\"\"\n    try:\n        # SECURE: Use SQLAlchemy ORM with parameterized queries\n        search_term = f\"%{request.query}%\"\n        \n        query = db.query(User).filter(\n            User.is_active == True\n        ).filter(\n            # SECURE: Parameterized search across allowed fields only\n            (User.username.ilike(search_term)) |\n            (User.full_name.ilike(search_term))\n        )\n        \n        users = query.limit(request.limit).all()\n        \n        return [PublicUserResponse.from_orm(user) for user in users]\n        \n    except Exception:\n        raise HTTPException(\n            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,\n            detail=\"Search failed. Please try again.\"\n        )\n\n\n@router.post(\"/{user_id}/follow\")\nasync def follow_user(\n    user_id: str,\n    current_user = Depends(auth_deps[\"get_current_active_user\"]),\n    db: Session = Depends(get_db)\n) -> Dict[str, Any]:\n    \"\"\"\n    SECURE: User following with proper validation\n    \"\"\"\n    try:\n        # SECURE: Validate UUID format\n        target_uuid = uuid.UUID(user_id)\n    except ValueError:\n        raise HTTPException(\n            status_code=status.HTTP_400_BAD_REQUEST,\n            detail=\"Invalid user ID format\"\n        )\n    \n    # SECURE: Prevent self-following\n    if str(current_user.id) == user_id:\n        raise HTTPException(\n            status_code=status.HTTP_400_BAD_REQUEST,\n            detail=\"Cannot follow yourself\"\n        )\n    \n    target_user = db.query(User).filter(User.id == target_uuid).first()\n    \n    if not target_user or not target_user.is_active:\n        raise HTTPException(\n            status_code=status.HTTP_404_NOT_FOUND,\n            detail=\"User not found\"\n        )\n    \n    # In a real implementation, this would create a follow relationship in the database\n    # For demo purposes, we'll just return success\n    \n    return {\n        \"message\": f\"Successfully followed {target_user.username}\",\n        \"following\": PublicUserResponse.from_orm(target_user)\n    }\n\n\n@router.delete(\"/{user_id}\")\nasync def delete_user(\n    user_id: str,\n    current_user = Depends(auth_deps[\"get_current_active_user\"]),\n    db: Session = Depends(get_db)\n) -> Dict[str, Any]:\n    \"\"\"\n    SECURE: User deletion with proper authorization\n    \"\"\"\n    try:\n        # SECURE: Validate UUID format\n        target_uuid = uuid.UUID(user_id)\n    except ValueError:\n        raise HTTPException(\n            status_code=status.HTTP_400_BAD_REQUEST,\n            detail=\"Invalid user ID format\"\n        )\n    \n    # SECURE: Only allow users to delete their own account\n    if str(current_user.id) != user_id:\n        raise HTTPException(\n            status_code=status.HTTP_403_FORBIDDEN,\n            detail=\"You can only delete your own account\"\n        )\n    \n    try:\n        # SECURE: Soft delete (deactivate) instead of hard delete\n        current_user.is_active = False\n        current_user.email = f\"deleted_{current_user.id}@deleted.local\"  # Prevent email conflicts\n        current_user.username = f\"deleted_{current_user.id}\"\n        \n        db.commit()\n        \n        return {\n            \"message\": \"Account deactivated successfully\"\n        }\n        \n    except Exception:\n        db.rollback()\n        raise HTTPException(\n            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,\n            detail=\"Account deletion failed. Please try again.\"\n        )\n\n\n# Health check endpoint\n@router.get(\"/health\")\nasync def users_health_check() -> Dict[str, Any]:\n    \"\"\"\n    SECURE: Basic health check without system information disclosure\n    \"\"\"\n    return {\n        \"status\": \"healthy\",\n        \"service\": \"users\",\n        \"timestamp\": datetime.utcnow().isoformat()\n    }\n\n\n# No debug endpoints in secure version - they would violate security principles"
+        file_id = str(uuid.uuid4())
+        safe_filename = f"{file_id}{file_extension}"
+        
+        # SECURE: Create user-specific directory
+        user_upload_dir = os.path.join(UPLOAD_DIR, str(current_user.id))
+        os.makedirs(user_upload_dir, exist_ok=True)
+        
+        file_path = os.path.join(user_upload_dir, safe_filename)
+        
+        # Save file
+        with open(file_path, "wb") as f:
+            f.write(content)
+        
+        # Update user avatar URL
+        current_user.avatar_url = f"/static/avatars/{current_user.id}/{safe_filename}"
+        db.commit()
+        
+        return {
+            "message": "Avatar uploaded successfully",
+            "avatar_url": current_user.avatar_url
+        }
+        
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="File upload failed. Please try again."
+        )
+
+
+@router.get("/{user_id}", response_model=PublicUserResponse)
+async def get_user_by_id(
+    user_id: str,
+    current_user = Depends(auth_deps["optional_auth"]),
+    db: Session = Depends(get_secure_db)
+) -> PublicUserResponse:
+    """
+    SECURE: Public user profile with controlled data exposure
+    """
+    try:
+        # SECURE: Validate UUID format
+        uuid.UUID(user_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid user ID format"
+        )
+    
+    user = db.query(User).filter(User.id == user_id).first()
+    
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
+    # SECURE: Only show active users publicly
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
+    return PublicUserResponse.from_orm(user)
+
+
+@router.get("/", response_model=List[PublicUserResponse])
+async def list_users(
+    limit: int = Query(10, ge=1, le=50),  # SECURE: Strict limits
+    offset: int = Query(0, ge=0),
+    current_user = Depends(auth_deps["get_current_active_user"]),  # SECURE: Require auth
+    db: Session = Depends(get_secure_db)
+) -> List[PublicUserResponse]:
+    """
+    SECURE: Paginated user listing with authentication required
+    """
+    # SECURE: Only return active users
+    query = db.query(User).filter(User.is_active == True)
+    users = query.offset(offset).limit(limit).all()
+    
+    return [PublicUserResponse.from_orm(user) for user in users]
+
+
+@router.post("/search", response_model=List[PublicUserResponse])
+async def search_users(
+    request: UserSearchRequest,
+    current_user = Depends(auth_deps["get_current_active_user"]),  # SECURE: Require auth
+    db: Session = Depends(get_secure_db)
+) -> List[PublicUserResponse]:
+    """
+    SECURE: Safe user search with parameterized queries
+    """
+    try:
+        # SECURE: Use SQLAlchemy ORM with parameterized queries
+        search_term = f"%{request.query}%"
+        
+        query = db.query(User).filter(
+            User.is_active == True
+        ).filter(
+            # SECURE: Parameterized search across allowed fields only
+            (User.username.ilike(search_term)) |
+            (User.full_name.ilike(search_term))
+        )
+        
+        users = query.limit(request.limit).all()
+        
+        return [PublicUserResponse.from_orm(user) for user in users]
+        
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Search failed. Please try again."
+        )
+
+
+@router.post("/{user_id}/follow")
+async def follow_user(
+    user_id: str,
+    current_user = Depends(auth_deps["get_current_active_user"]),
+    db: Session = Depends(get_secure_db)
+) -> Dict[str, Any]:
+    """
+    SECURE: User following with proper validation
+    """
+    try:
+        # SECURE: Validate UUID format
+        target_uuid = uuid.UUID(user_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid user ID format"
+        )
+    
+    # SECURE: Prevent self-following
+    if str(current_user.id) == user_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot follow yourself"
+        )
+    
+    target_user = db.query(User).filter(User.id == target_uuid).first()
+    
+    if not target_user or not target_user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
+    # In a real implementation, this would create a follow relationship in the database
+    # For demo purposes, we'll just return success
+    
+    return {
+        "message": f"Successfully followed {target_user.username}",
+        "following": PublicUserResponse.from_orm(target_user)
+    }
+
+
+@router.delete("/{user_id}")
+async def delete_user(
+    user_id: str,
+    current_user = Depends(auth_deps["get_current_active_user"]),
+    db: Session = Depends(get_secure_db)
+) -> Dict[str, Any]:
+    """
+    SECURE: User deletion with proper authorization
+    """
+    try:
+        # SECURE: Validate UUID format
+        target_uuid = uuid.UUID(user_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid user ID format"
+        )
+    
+    # SECURE: Only allow users to delete their own account
+    if str(current_user.id) != user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only delete your own account"
+        )
+    
+    try:
+        # SECURE: Soft delete (deactivate) instead of hard delete
+        current_user.is_active = False
+        current_user.email = f"deleted_{current_user.id}@deleted.local"  # Prevent email conflicts
+        current_user.username = f"deleted_{current_user.id}"
+        
+        db.commit()
+        
+        return {
+            "message": "Account deactivated successfully"
+        }
+        
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Account deletion failed. Please try again."
+        )
+
+
+# Health check endpoint
+@router.get("/health")
+async def users_health_check() -> Dict[str, Any]:
+    """
+    SECURE: Basic health check without system information disclosure
+    """
+    return {
+        "status": "healthy",
+        "service": "users",
+        "timestamp": datetime.utcnow().isoformat()
+    }
+
+
+# No debug endpoints in secure version - they would violate security principles

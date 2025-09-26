@@ -11,7 +11,7 @@ from sqlalchemy.orm import relationship
 from src.shared.database import Base
 
 
-class Task(Base):
+class VulnerableTask(Base):
     """Vulnerable Task model with security flaws"""
     __tablename__ = "vulnerable_tasks"
     
@@ -28,7 +28,7 @@ class Task(Base):
     owner_id = Column(Integer, ForeignKey("vulnerable_users.id"))  # No ownership validation
     
     # VULNERABILITY: Unvalidated JSON storage
-    metadata = Column(JSON)     # Can store malicious data
+    task_metadata = Column(JSON)     # Can store malicious data
     tags = Column(JSON)         # Can store XSS payloads
     
     # VULNERABILITY: Exposed internal fields
@@ -37,7 +37,7 @@ class Task(Base):
     completed_at = Column(DateTime)
     
     # VULNERABILITY: No access control on relationships
-    owner = relationship("User", back_populates="tasks")
+    owner = relationship("VulnerableUser", back_populates="tasks")
     
     def __init__(self, **kwargs):
         """VULNERABILITY: Mass assignment - accepts any keyword arguments"""
@@ -54,7 +54,7 @@ class Task(Base):
             "priority": self.priority,
             "status": self.status,
             "owner_id": self.owner_id,                 # Exposes owner info
-            "metadata": self.metadata,                 # May contain sensitive data
+            "metadata": self.task_metadata,                 # May contain sensitive data
             "tags": self.tags,                         # XSS risk
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
@@ -89,11 +89,11 @@ class Task(Base):
     
     def set_metadata(self, key: str, value: Any):
         """VULNERABILITY: Unvalidated metadata storage"""
-        if self.metadata is None:
-            self.metadata = {}
+        if self.task_metadata is None:
+            self.task_metadata = {}
         
         # No validation - can store any data including malicious content
-        self.metadata[key] = value
+        self.task_metadata[key] = value
     
     def mark_completed(self):
         """VULNERABILITY: No authorization check for status changes"""

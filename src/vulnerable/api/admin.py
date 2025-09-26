@@ -9,17 +9,17 @@ from typing import Dict, Any, Optional, List
 import json
 from datetime import datetime
 
-from src.shared.database.connection import get_db
+from src.shared.database import get_vulnerable_db
 from src.vulnerable.services.auth_service import VulnerableAuthService
-from src.vulnerable.models.user import User
-from src.vulnerable.models.task import Task
+from src.vulnerable.models.user import VulnerableUser as User
+from src.vulnerable.models.task import VulnerableTask as Task
 from src.shared.middleware.auth import create_auth_dependency
 
 # Create router
-router = APIRouter(prefix="/admin", tags=["admin"])
+router = APIRouter(tags=["admin"])
 
 # Create auth dependencies
-auth_deps = create_auth_dependency(VulnerableAuthService, get_db)
+auth_deps = create_auth_dependency(VulnerableAuthService, get_vulnerable_db)
 
 
 # Request/Response Models
@@ -49,7 +49,7 @@ async def admin_list_users(
     offset: int = Query(0, ge=0),
     include_deleted: bool = False,
     current_user = Depends(auth_deps["get_current_user"]),  # VULNERABILITY: No admin check
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: No admin authorization check, exposes all user data
@@ -95,7 +95,7 @@ async def admin_update_user_role(
     user_id: int,
     request: UserRoleUpdateRequest,
     current_user = Depends(auth_deps["get_current_user"]),  # VULNERABILITY: No admin check
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: No admin authorization, allows privilege escalation
@@ -142,7 +142,7 @@ async def admin_update_user_role(
 async def admin_bulk_user_action(
     request: BulkUserActionRequest,
     current_user = Depends(auth_deps["get_current_user"]),  # VULNERABILITY: No admin check
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: No admin authorization, dangerous bulk operations
@@ -220,7 +220,7 @@ async def admin_delete_user(
     user_id: int,
     force: bool = Query(False),  # VULNERABILITY: Force delete option
     current_user = Depends(auth_deps["get_current_user"]),  # VULNERABILITY: No admin check
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: No admin authorization, can delete any user including admins
@@ -267,7 +267,7 @@ async def admin_list_all_tasks(
     owner_id: Optional[int] = None,
     status: Optional[str] = None,
     current_user = Depends(auth_deps["get_current_user"]),  # VULNERABILITY: No admin check
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: No admin authorization, exposes all tasks with owner data
@@ -313,7 +313,7 @@ async def admin_force_assign_task(
     task_id: int,
     assignee_id: int,
     current_user = Depends(auth_deps["get_current_user"]),  # VULNERABILITY: No admin check
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: No admin authorization, can assign any task to anyone
@@ -354,7 +354,7 @@ async def admin_force_assign_task(
 @router.get("/system/config")
 async def admin_get_system_config(
     current_user = Depends(auth_deps["get_current_user"]),  # VULNERABILITY: No admin check
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Exposes system configuration to any authenticated user
@@ -407,7 +407,7 @@ async def admin_get_system_config(
 async def admin_update_system_config(
     request: SystemConfigUpdateRequest,
     current_user = Depends(auth_deps["get_current_user"]),  # VULNERABILITY: No admin check
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Allows any user to update system configuration
@@ -433,7 +433,7 @@ async def admin_update_system_config(
 @router.get("/system/stats")
 async def admin_get_system_stats(
     current_user = Depends(auth_deps["get_current_user"]),  # VULNERABILITY: No admin check
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Exposes system statistics to any authenticated user
@@ -478,7 +478,7 @@ async def admin_get_system_stats(
 async def admin_reset_system(
     confirm: bool = False,
     current_user = Depends(auth_deps["get_current_user"]),  # VULNERABILITY: No admin check
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Dangerous system reset without proper authorization
@@ -540,7 +540,7 @@ async def admin_get_system_logs(
     log_type: str = Query("all"),  # error, access, debug, all
     limit: int = Query(100, le=10000),
     current_user = Depends(auth_deps["get_current_user"]),  # VULNERABILITY: No admin check
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Exposes system logs without authorization

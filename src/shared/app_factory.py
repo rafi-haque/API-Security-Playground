@@ -6,6 +6,8 @@ import os
 import logging
 from typing import Dict, Any, Optional
 from contextlib import asynccontextmanager
+from datetime import datetime
+from uuid import uuid4
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,10 +17,10 @@ from fastapi.staticfiles import StaticFiles
 import uvicorn
 
 # Database
-from src.shared.database.database import get_database_url, create_database_engine, get_async_session
+from src.shared.database import DatabaseConfig
 
 # Middleware
-from src.shared.middleware.rate_limiting import RateLimitingMiddleware
+from src.shared.middleware.rate_limiting import RateLimitMiddleware
 from src.shared.middleware.security_headers import (
     SecurityHeadersMiddleware,
     CORSConfigurationMiddleware,
@@ -27,7 +29,7 @@ from src.shared.middleware.security_headers import (
 )
 
 # Services
-from src.shared.services.security_logger import SecurityLogger, SecurityEvent
+from src.shared.services.security_logger import SecurityLogger, SecurityEvent, SecurityEventType, SecurityLevel
 
 # Models (for database initialization)
 from src.shared.models.base import Base
@@ -163,10 +165,10 @@ class ApplicationFactory:
         """Configure middleware stack for the application"""
         
         # 1. CORS Middleware (must be first)
-        cors_middleware = CORSConfigurationMiddleware.get_cors_middleware(version)
+        cors_config = CORSConfigurationMiddleware.get_cors_middleware(version)
         app.add_middleware(
             CORSMiddleware,
-            **cors_middleware.__dict__
+            **cors_config
         )
         
         # 2. Security Headers Middleware
@@ -178,9 +180,7 @@ class ApplicationFactory:
         # 3. Rate Limiting Middleware
         rate_limits = self._get_rate_limits(version)
         app.add_middleware(
-            RateLimitingMiddleware,
-            version=version,
-            rate_limits=rate_limits,
+            RateLimitMiddleware,
             use_redis=os.getenv("USE_REDIS", "false").lower() == "true",
             redis_url=os.getenv("REDIS_URL", "redis://localhost:6379")
         )
@@ -192,12 +192,17 @@ class ApplicationFactory:
             
             # Log security event
             security_event = SecurityEvent(
-                event_type="api_request",
+                event_id=str(uuid4()),
+                timestamp=datetime.utcnow(),
+                event_type=SecurityEventType.ACCESS_GRANTED,
+                severity=SecurityLevel.LOW,
+                source_ip=request.client.host if request.client else "unknown",
                 user_id=getattr(request.state, "user_id", None),
+                username=getattr(request.state, "username", None),
+                user_agent=request.headers.get("user-agent", "unknown"),
                 endpoint=str(request.url.path),
                 method=request.method,
-                ip_address=request.client.host if request.client else "unknown",
-                user_agent=request.headers.get("user-agent", "unknown"),
+                message=f"API request to {request.method} {request.url.path}",
                 details={
                     "version": version,
                     "query_params": dict(request.query_params) if request.query_params else None,
@@ -213,11 +218,17 @@ class ApplicationFactory:
             # Log response if it's an error
             if response.status_code >= 400:
                 error_event = SecurityEvent(
-                    event_type="api_error",
+                    event_id=str(uuid4()),
+                    timestamp=datetime.utcnow(),
+                    event_type=SecurityEventType.ACCESS_DENIED,
+                    severity=SecurityLevel.MEDIUM,
+                    source_ip=request.client.host if request.client else "unknown",
                     user_id=getattr(request.state, "user_id", None),
+                    username=getattr(request.state, "username", None),
+                    user_agent=request.headers.get("user-agent", "unknown"),
                     endpoint=str(request.url.path),
                     method=request.method,
-                    ip_address=request.client.host if request.client else "unknown",
+                    message=f"API error response: {response.status_code}",
                     details={
                         "status_code": response.status_code,
                         "version": version
@@ -252,17 +263,17 @@ class ApplicationFactory:
         """Configure API routes for the application"""
         
         if version == "vulnerable":
-            # Vulnerable API routes
-            app.include_router(vulnerable_auth_router, prefix="/auth", tags=["Authentication"])
-            app.include_router(vulnerable_users_router, prefix="/users", tags=["Users"])
-            app.include_router(vulnerable_tasks_router, prefix="/tasks", tags=["Tasks"])
-            app.include_router(vulnerable_admin_router, prefix="/admin", tags=["Admin"])
+            # Vulnerable API routes with version prefix
+            app.include_router(vulnerable_auth_router, prefix="/vulnerable/auth", tags=["Authentication"])
+            app.include_router(vulnerable_users_router, prefix="/vulnerable/users", tags=["Users"])
+            app.include_router(vulnerable_tasks_router, prefix="/vulnerable/tasks", tags=["Tasks"])
+            app.include_router(vulnerable_admin_router, prefix="/vulnerable/admin", tags=["Admin"])
         else:
-            # Secure API routes
-            app.include_router(secure_auth_router, prefix="/auth", tags=["Authentication"])
-            app.include_router(secure_users_router, prefix="/users", tags=["Users"])
-            app.include_router(secure_tasks_router, prefix="/tasks", tags=["Tasks"])
-            app.include_router(secure_admin_router, prefix="/admin", tags=["Admin"])
+            # Secure API routes with version prefix
+            app.include_router(secure_auth_router, prefix="/secure/auth", tags=["Authentication"])
+            app.include_router(secure_users_router, prefix="/secure/users", tags=["Users"])
+            app.include_router(secure_tasks_router, prefix="/secure/tasks", tags=["Tasks"])
+            app.include_router(secure_admin_router, prefix="/secure/admin", tags=["Admin"])
         
         # Health check endpoint (same for both versions)
         @app.get("/health", tags=["Health"])
@@ -348,10 +359,17 @@ class ApplicationFactory:
             
             # Log the error
             error_event = SecurityEvent(
-                event_type="server_error",
+                event_id=str(uuid4()),
+                timestamp=datetime.utcnow(),
+                event_type=SecurityEventType.ERROR,
+                severity=SecurityLevel.HIGH,
+                source_ip=request.client.host if request.client else "unknown",
+                user_id=getattr(request.state, "user_id", None),
+                username=getattr(request.state, "username", None),
+                user_agent=request.headers.get("user-agent", "unknown"),
                 endpoint=str(request.url.path),
                 method=request.method,
-                ip_address=request.client.host if request.client else "unknown",
+                message=f"Internal server error: {str(exc)}",
                 details={
                     "error": str(exc),
                     "version": version
@@ -400,7 +418,17 @@ class ApplicationFactory:
         
         # Log application startup
         startup_event = SecurityEvent(
-            event_type="application_startup",
+            event_id=str(uuid4()),
+            timestamp=datetime.utcnow(),
+            event_type=SecurityEventType.APPLICATION_START,
+            severity=SecurityLevel.LOW,
+            source_ip=None,
+            user_id=None,
+            username=None,
+            user_agent=None,
+            endpoint=None,
+            method=None,
+            message=f"Application started - {version} version",
             details={
                 "version": version,
                 "app_version": self._get_app_version()
@@ -417,7 +445,17 @@ class ApplicationFactory:
             pass
         except Exception as e:
             self.security_logger.log_security_event(SecurityEvent(
-                event_type="database_error",
+                event_id=str(uuid4()),
+                timestamp=datetime.utcnow(),
+                event_type=SecurityEventType.ERROR,
+                severity=SecurityLevel.CRITICAL,
+                source_ip=None,
+                user_id=None,
+                username=None,
+                user_agent=None,
+                endpoint=None,
+                method=None,
+                message=f"Database error during startup: {str(e)}",
                 details={"error": str(e), "context": "startup"}
             ))
     
@@ -426,7 +464,17 @@ class ApplicationFactory:
         
         # Log application shutdown
         shutdown_event = SecurityEvent(
-            event_type="application_shutdown",
+            event_id=str(uuid4()),
+            timestamp=datetime.utcnow(),
+            event_type=SecurityEventType.APPLICATION_STOP,
+            severity=SecurityLevel.LOW,
+            source_ip=None,
+            user_id=None,
+            username=None,
+            user_agent=None,
+            endpoint=None,
+            method=None,
+            message=f"Application shutdown - {version} version",
             details={
                 "version": version,
                 "app_version": self._get_app_version()

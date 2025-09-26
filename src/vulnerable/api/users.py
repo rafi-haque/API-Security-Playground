@@ -10,16 +10,16 @@ from typing import Dict, Any, Optional, List
 import json
 import os
 
-from src.shared.database.connection import get_db
+from src.shared.database import get_vulnerable_db
 from src.vulnerable.services.auth_service import VulnerableAuthService
-from src.vulnerable.models.user import User
+from src.vulnerable.models.user import VulnerableUser as User
 from src.shared.middleware.auth import create_auth_dependency
 
 # Create router
-router = APIRouter(prefix="/users", tags=["users"])
+router = APIRouter(tags=["users"])
 
 # Create auth dependencies
-auth_deps = create_auth_dependency(VulnerableAuthService, get_db)
+auth_deps = create_auth_dependency(VulnerableAuthService, get_vulnerable_db)
 
 
 # Request/Response Models
@@ -63,7 +63,7 @@ async def get_current_user_profile(
 async def update_current_user_profile(
     request: UserUpdateRequest,
     current_user = Depends(auth_deps["get_current_user"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Mass assignment allows updating any field
@@ -103,7 +103,7 @@ async def update_current_user_profile(
 async def import_avatar_from_url(
     request: AvatarImportRequest,
     current_user = Depends(auth_deps["get_current_user"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Server-Side Request Forgery (SSRF)
@@ -179,7 +179,7 @@ async def import_avatar_from_url(
 async def upload_avatar_file(
     file: UploadFile = File(...),
     current_user = Depends(auth_deps["get_current_user"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: No file validation, path traversal
@@ -233,7 +233,7 @@ async def upload_avatar_file(
 @router.get("/{user_id}")
 async def get_user_by_id(
     user_id: int,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_vulnerable_db),
     current_user = Depends(auth_deps["optional_auth"])  # Optional auth
 ) -> Dict[str, Any]:
     """
@@ -269,7 +269,7 @@ async def list_users(
     limit: int = 10,
     offset: int = 0,
     search: Optional[str] = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Lists all users without authentication
@@ -302,7 +302,7 @@ async def list_users(
 @router.post("/search")
 async def search_users(
     request: UserSearchRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: SQL injection possible through raw query
@@ -358,7 +358,7 @@ async def search_users(
 async def follow_user(
     user_id: int,
     current_user = Depends(auth_deps["get_current_user"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: No validation of self-following or existing relationships
@@ -390,7 +390,7 @@ async def follow_user(
 async def delete_user(
     user_id: int,
     current_user = Depends(auth_deps["get_current_user"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Insufficient authorization - users can delete any account
@@ -430,7 +430,7 @@ async def delete_user(
 async def debug_export_user_data(
     format: str = "json",
     current_user = Depends(auth_deps["get_current_user"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Debug endpoint that exports sensitive data

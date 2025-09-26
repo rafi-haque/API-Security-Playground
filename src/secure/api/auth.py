@@ -10,15 +10,15 @@ from typing import Dict, Any, Optional
 import re
 from datetime import datetime
 
-from src.shared.database.connection import get_db
+from src.shared.database import get_secure_db
 from src.secure.services.auth_service import SecureAuthService
 from src.shared.middleware.auth import create_auth_dependency, security
 
 # Create router
-router = APIRouter(prefix="/auth", tags=["authentication"])
+router = APIRouter(tags=["authentication"])
 
 # Create auth dependencies
-auth_deps = create_auth_dependency(SecureAuthService, get_db)
+auth_deps = create_auth_dependency(SecureAuthService, get_secure_db)
 
 
 # Request/Response Models with Validation
@@ -169,7 +169,7 @@ class LoginResponse(BaseModel):
 async def register_user(
     request: UserRegistrationRequest,
     http_request: Request,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_secure_db)
 ) -> Dict[str, Any]:
     """
     SECURE: Controlled user registration with comprehensive validation
@@ -219,7 +219,7 @@ async def login_user(
     request: LoginRequest,
     http_request: Request,
     response: Response,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_secure_db)
 ) -> LoginResponse:
     """
     SECURE: Rate-limited authentication with security headers
@@ -281,7 +281,7 @@ async def login_user(
 @router.post("/logout")
 async def logout_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_secure_db)
 ) -> Dict[str, Any]:
     """
     SECURE: Proper token invalidation
@@ -306,7 +306,7 @@ async def logout_user(
 async def request_password_reset(
     request: PasswordResetRequest,
     http_request: Request,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_secure_db)
 ) -> Dict[str, Any]:
     """
     SECURE: Safe password reset without email enumeration
@@ -334,7 +334,7 @@ async def request_password_reset(
 @router.post("/password-reset/confirm")
 async def confirm_password_reset(
     request: PasswordResetConfirm,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_secure_db)
 ) -> Dict[str, Any]:
     """
     SECURE: Secure password reset with validation
@@ -375,7 +375,7 @@ async def confirm_password_reset(
 async def change_password(
     request: PasswordChangeRequest,
     current_user = Depends(auth_deps["get_current_active_user"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_secure_db)
 ) -> Dict[str, Any]:
     """
     SECURE: Proper password change with current password verification
@@ -424,7 +424,7 @@ async def get_user_profile(
 @router.get("/verify-token")
 async def verify_token(
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_secure_db)
 ) -> Dict[str, Any]:
     """
     SECURE: Token verification without information disclosure

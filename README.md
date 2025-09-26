@@ -53,8 +53,8 @@ This playground is designed for:
 
 ### Prerequisites
 - Python 3.11 or higher
-- PostgreSQL 12+ (or use Docker)
-- Redis (optional, for rate limiting)
+- SQLite (default) or PostgreSQL 12+ (for production)
+- Redis (optional, for advanced rate limiting)
 - Git
 
 ### Installation
@@ -76,28 +76,26 @@ This playground is designed for:
    pip install -r requirements.txt
    ```
 
-4. **Setup environment variables**
+4. **Setup environment variables (optional)**
    ```bash
    cp .env.example .env
-   # Edit .env with your database and Redis configurations
+   # Edit .env to customize database and Redis configurations
+   # Default configuration uses SQLite and works out of the box
    ```
 
 5. **Initialize database**
    ```bash
-   # Using Docker (recommended)
-   docker-compose up -d postgres redis
+   # Database tables are created automatically on first run
+   # No manual migration needed for SQLite setup
    
-   # Or setup PostgreSQL manually and update DATABASE_URL in .env
-   ```
-
-6. **Run database migrations**
-   ```bash
-   python -m src.shared.database.init_db
+   # For PostgreSQL (optional):
+   # docker-compose up -d postgres redis
+   # python -m src.shared.database.init_db
    ```
 
 ### Running the Applications
 
-#### Option 1: Using the Application Factory
+#### Option 1: Using the Application Factory (Recommended)
 ```bash
 # Run secure version (recommended for learning)
 python -m src.shared.app_factory secure 8000
@@ -106,7 +104,16 @@ python -m src.shared.app_factory secure 8000
 python -m src.shared.app_factory vulnerable 8001
 ```
 
-#### Option 2: Using Docker
+#### Option 2: Using uvicorn directly
+```bash
+# Secure version with hot reload
+uvicorn src.secure.main:app --host 0.0.0.0 --port 8000 --reload
+
+# Vulnerable version with hot reload  
+uvicorn src.vulnerable.main:app --host 0.0.0.0 --port 8001 --reload
+```
+
+#### Option 3: Using Docker (Advanced Setup)
 ```bash
 # Start all services (PostgreSQL, Redis, both API versions)
 docker-compose up
@@ -114,15 +121,6 @@ docker-compose up
 # Access APIs:
 # Secure API: http://localhost:8000
 # Vulnerable API: http://localhost:8001
-```
-
-#### Option 3: Development Mode
-```bash
-# Secure version with hot reload
-uvicorn src.secure.main:app --host 0.0.0.0 --port 8000 --reload
-
-# Vulnerable version with hot reload  
-uvicorn src.vulnerable.main:app --host 0.0.0.0 --port 8001 --reload
 ```
 
 ### Verify Installation
@@ -147,11 +145,11 @@ curl http://localhost:8001/health
 Both versions provide interactive Swagger UI documentation.
 
 ### 2. Authentication
-Both APIs use JWT authentication:
+Both APIs use JWT authentication with different security levels:
 
 ```bash
-# Register a user
-curl -X POST "http://localhost:8000/auth/register" \
+# Register a user (same endpoint for both versions)
+curl -X POST "http://localhost:8000/secure/auth/register" \
   -H "Content-Type: application/json" \
   -d '{
     "username": "testuser",
@@ -161,7 +159,7 @@ curl -X POST "http://localhost:8000/auth/register" \
   }'
 
 # Login to get JWT token
-curl -X POST "http://localhost:8000/auth/login" \
+curl -X POST "http://localhost:8000/secure/auth/login" \
   -H "Content-Type: application/json" \
   -d '{
     "username": "testuser",
@@ -169,16 +167,18 @@ curl -X POST "http://localhost:8000/auth/login" \
   }'
 
 # Use token in subsequent requests
-curl -X GET "http://localhost:8000/users" \
+curl -X GET "http://localhost:8000/secure/users/profile" \
   -H "Authorization: Bearer YOUR_JWT_TOKEN"
 ```
+
+**Note**: Replace `/secure/` with `/vulnerable/` in URLs to test the vulnerable version.
 
 ### 3. Testing Vulnerabilities
 
 #### SQL Injection (Vulnerable Version)
 ```bash
 # This works in vulnerable version but fails in secure version
-curl -X POST "http://localhost:8001/auth/login" \
+curl -X POST "http://localhost:8001/vulnerable/auth/login" \
   -H "Content-Type: application/json" \
   -d '{
     "username": "admin'\'' OR '\''1'\''='\''1'\'' --",
@@ -189,15 +189,29 @@ curl -X POST "http://localhost:8001/auth/login" \
 #### BOLA (Broken Object Level Authorization)
 ```bash
 # Try accessing other users' data (works in vulnerable, blocked in secure)
-curl -X GET "http://localhost:8001/users/999" \
+curl -X GET "http://localhost:8001/vulnerable/users/999" \
   -H "Authorization: Bearer YOUR_TOKEN"
 ```
 
 #### Mass Assignment
 ```bash
 # Try to escalate privileges (works in vulnerable, filtered in secure)
-curl -X PUT "http://localhost:8001/users/1" \
+curl -X PUT "http://localhost:8001/vulnerable/users/profile" \
   -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "full_name": "Updated Name",
+    "is_admin": true,
+    "role": "admin"
+  }'
+```
+
+#### Excessive Data Exposure
+```bash
+# Vulnerable version exposes sensitive data, secure version filters it
+curl -X GET "http://localhost:8001/vulnerable/users/profile" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
   -H "Content-Type: application/json" \
   -d '{
     "full_name": "Updated",
@@ -214,6 +228,27 @@ Import the provided Postman collections from the `postman/` directory:
 
 See [postman/README.md](postman/README.md) for detailed instructions.
 
+## 🔧 Recent Updates & Fixes
+
+### What's Fixed (September 2025)
+✅ **Middleware Architecture**: Fixed FastAPI middleware integration for security headers and rate limiting  
+✅ **SQLAlchemy Models**: Resolved model conflicts between vulnerable and secure versions  
+✅ **Authentication System**: Fixed JWT token generation and validation  
+✅ **Password Security**: Implemented proper MD5 (vulnerable) vs bcrypt (secure) handling  
+✅ **Integration Tests**: Complete end-to-end user flow testing working  
+✅ **Route Registration**: Fixed API endpoint routing with proper version prefixes  
+✅ **Database Operations**: All CRUD operations working correctly  
+✅ **Security Logging**: Comprehensive security event logging implemented  
+
+### System Requirements Met
+- ✅ FastAPI applications start successfully
+- ✅ Database tables created automatically  
+- ✅ Authentication middleware properly integrated
+- ✅ Security headers applied correctly
+- ✅ Rate limiting functional
+- ✅ Integration tests passing
+- ✅ API documentation accessible
+
 ## 🧪 Testing
 
 ### Run Test Suite
@@ -221,12 +256,34 @@ See [postman/README.md](postman/README.md) for detailed instructions.
 # Run all tests
 pytest
 
-# Run with coverage
-pytest --cov=src --cov-report=html
+# Run with coverage reporting
+pytest --cov=src --cov-report=html --cov-report=term
+
+# Run integration tests specifically
+pytest tests/integration/ -v
 
 # Run specific test categories
 pytest tests/test_vulnerabilities.py -v
 pytest tests/test_security.py -v
+
+# Test both vulnerable and secure endpoints
+pytest tests/integration/test_user_flow.py::TestUserFlowIntegration::test_complete_user_registration_flow_vulnerable -v
+pytest tests/integration/test_user_flow.py::TestUserFlowIntegration::test_complete_user_registration_flow_secure -v
+```
+
+### Manual Testing
+```bash
+# Test application startup
+python -m src.shared.app_factory secure 8000 &
+python -m src.shared.app_factory vulnerable 8001 &
+
+# Verify health endpoints
+curl http://localhost:8000/health
+curl http://localhost:8001/health
+
+# Check API documentation
+open http://localhost:8000/docs
+open http://localhost:8001/docs
 ```
 
 ### Security Testing Scripts

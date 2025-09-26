@@ -8,6 +8,7 @@ from typing import Dict, List, Callable, Optional
 from datetime import datetime, timedelta
 from fastapi import Request, Response, HTTPException, status
 from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 import asyncio
 import redis
 import json
@@ -151,17 +152,20 @@ class RedisRateLimiter:
             return self.fallback.is_allowed(key, limit, window)
 
 
-class RateLimitMiddleware:
+class RateLimitMiddleware(BaseHTTPMiddleware):
     """
     Rate limiting middleware with configurable limits per endpoint
     """
     
     def __init__(self, 
+                 app,
                  use_redis: bool = False,
                  redis_url: str = "redis://localhost:6379/0",
                  default_limit: int = 100,
-                 default_window: int = 3600):  # 1 hour
+                 default_window: int = 3600,
+                 **kwargs):  # 1 hour
         
+        super().__init__(app)
         self.default_limit = default_limit
         self.default_window = default_window
         
@@ -251,7 +255,7 @@ class RateLimitMiddleware:
         except:
             return False
     
-    async def __call__(self, request: Request, call_next: Callable) -> Response:
+    async def dispatch(self, request: Request, call_next: Callable) -> Response:
         """
         Main middleware function
         """

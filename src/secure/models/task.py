@@ -16,7 +16,7 @@ from sqlalchemy.ext.hybrid import hybrid_property
 from src.shared.database import Base
 
 
-class Task(Base):
+class SecureTask(Base):
     """Secure Task model with proper security controls"""
     __tablename__ = "secure_tasks"
     
@@ -42,7 +42,7 @@ class Task(Base):
     completed_at = Column(DateTime)
     
     # SECURE: Proper relationship with back reference
-    owner = relationship("User", back_populates="tasks")
+    owner = relationship("SecureUser", back_populates="tasks")
     
     def __init__(self, title: str, owner_id: uuid.UUID, description: str = None, 
                  priority: str = "medium", **kwargs):
@@ -129,8 +129,7 @@ class Task(Base):
         
         return status
     
-    @hybrid_property
-    def metadata(self):
+    def get_metadata(self):
         """SECURE: Protected metadata access"""
         return self._metadata or {}
     
@@ -267,7 +266,7 @@ class Task(Base):
         # Include metadata and tags only if requested
         if include_metadata:
             data.update({
-                "metadata": self.metadata,
+                "metadata": self.get_metadata(),
                 "tags": self.tags,
             })
         

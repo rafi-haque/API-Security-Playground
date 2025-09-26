@@ -16,8 +16,8 @@ class DatabaseConfig:
     """Database configuration with security context"""
     
     def __init__(self):
-        self.database_url = os.getenv("DATABASE_URL", "postgresql://localhost/api_security_playground")
-        self.test_database_url = os.getenv("TEST_DATABASE_URL", "postgresql://localhost/api_security_playground_test")
+        self.database_url = os.getenv("DATABASE_URL", "sqlite:///./api_security_playground.db")
+        self.test_database_url = os.getenv("TEST_DATABASE_URL", "sqlite:///./test_api_security_playground.db")
         self.echo_sql = os.getenv("ECHO_SQL", "false").lower() == "true"
         
     @property
@@ -30,22 +30,23 @@ class VulnerableDatabase:
     
     def __init__(self, config: DatabaseConfig):
         self.config = config
-        # Vulnerable: SQL injection prone raw connection
+        
+        # Configure connection args based on database type
+        connect_args = {}
+        if config.database_url.startswith("sqlite"):
+            connect_args = {"check_same_thread": False}
+        
+        # Vulnerable: No connection limits, potential for resource exhaustion
         self.engine = create_engine(
             config.database_url,
             echo=config.echo_sql,
-            # Vulnerable: No connection pooling limits
-            pool_size=50,
-            max_overflow=100,
-            # Vulnerable: No connection timeout
-            pool_timeout=300,
-            # Vulnerable: Connections persist indefinitely
-            pool_recycle=-1
+            connect_args=connect_args,
+            poolclass=StaticPool if config.database_url.startswith("sqlite") else None
         )
         self.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=self.engine)
     
-    def execute_raw_sql(self, query: str, params: Optional[dict] = None):
-        """Vulnerable: Direct SQL execution without parameterization"""
+    def execute_raw_query(self, query: str, params: Optional[dict] = None):
+        """Vulnerable: Raw query execution with potential SQL injection"""
         with self.engine.connect() as conn:
             if params:
                 # Vulnerable: String formatting instead of parameterized queries
@@ -59,24 +60,36 @@ class SecureDatabase:
     
     def __init__(self, config: DatabaseConfig):
         self.config = config
-        # Secure: Proper connection pooling and limits
-        self.engine = create_engine(
-            config.database_url,
-            echo=config.echo_sql,
-            # Secure: Limited connection pool
-            pool_size=20,
-            max_overflow=30,
-            # Secure: Connection timeout protection
-            pool_timeout=30,
-            # Secure: Regular connection recycling
-            pool_recycle=3600,
-            # Secure: Additional security options
-            pool_pre_ping=True,
-            connect_args={
+        
+        # Configure connection args based on database type
+        connect_args = {}
+        if config.database_url.startswith("sqlite"):
+            connect_args = {"check_same_thread": False}
+        else:
+            connect_args = {
                 "sslmode": "require" if config.is_production else "prefer",
                 "connect_timeout": 10
             }
-        )
+            
+        # Secure: Proper connection pooling and limits
+        engine_kwargs = {
+            "echo": config.echo_sql,
+            "connect_args": connect_args
+        }
+        
+        # Add pooling configuration for non-SQLite databases
+        if not config.database_url.startswith("sqlite"):
+            engine_kwargs.update({
+                "pool_size": 20,
+                "max_overflow": 30,
+                "pool_timeout": 30,
+                "pool_recycle": 3600,
+                "pool_pre_ping": True
+            })
+        else:
+            engine_kwargs["poolclass"] = StaticPool
+            
+        self.engine = create_engine(config.database_url, **engine_kwargs)
         self.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=self.engine)
     
     def execute_parameterized_query(self, query: str, params: Optional[dict] = None):

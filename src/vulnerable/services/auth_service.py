@@ -10,7 +10,7 @@ from typing import Optional, Dict, Any
 import jwt
 from sqlalchemy.orm import Session
 
-from src.vulnerable.models.user import User
+from src.vulnerable.models.user import VulnerableUser as User
 
 
 class VulnerableAuthService:

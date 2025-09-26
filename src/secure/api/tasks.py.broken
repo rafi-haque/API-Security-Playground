@@ -1,0 +1,608 @@
+"""
+Secure Task Endpoints
+Proper security implementation with comprehensive protections
+"""
+from fastapi import APIRouter, Depends, HTTPException, status, Query
+from pydantic import BaseModel, validator
+from sqlalchemy.orm import Session
+from typing import Dict, Any, Optional, List
+import uuid
+import json
+from datetime import datetime
+import re
+
+from src.shared.database import get_secure_db
+from src.secure.services.auth_service import SecureAuthService
+from src.secure.models.task import Task
+from src.secure.models.user import User
+from src.shared.middleware.auth import create_auth_dependency
+
+# Create router
+router = APIRouter(prefix="/tasks", tags=["tasks"])
+
+# Create auth dependencies
+auth_deps = create_auth_dependency(SecureAuthService, get_secure_db)
+
+
+# Request/Response Models with Validation
+class TaskCreateRequest(BaseModel):
+    title: str
+    description: Optional[str] = None
+    priority: Optional[str] = "medium"
+    due_date: Optional[datetime] = None
+    tags: Optional[List[str]] = []
+    
+    @validator('title')
+    def validate_title(cls, v):
+        if not v or len(v.strip()) < 1:
+            raise ValueError('Title is required')
+        if len(v) > 200:
+            raise ValueError('Title must be less than 200 characters')
+        # XSS protection
+        if re.search(r'<[^>]*>', v):
+            raise ValueError('Title cannot contain HTML tags')
+        return v.strip()
+    
+    @validator('description')
+    def validate_description(cls, v):
+        if v is None:
+            return v
+        if len(v) > 2000:
+            raise ValueError('Description must be less than 2000 characters')
+        # XSS protection
+        if re.search(r'<[^>]*>', v):
+            raise ValueError('Description cannot contain HTML tags')
+        return v.strip()
+    
+    @validator('priority')
+    def validate_priority(cls, v):
+        if v not in ['low', 'medium', 'high']:
+            raise ValueError('Priority must be one of: low, medium, high')
+        return v
+    
+    @validator('tags')
+    def validate_tags(cls, v):
+        if v is None:
+            return []
+        if len(v) > 10:
+            raise ValueError('Maximum 10 tags allowed')
+        
+        validated_tags = []
+        for tag in v:
+            if not isinstance(tag, str):
+                raise ValueError('Tags must be strings')
+            tag = tag.strip().lower()
+            if len(tag) < 1 or len(tag) > 50:
+                raise ValueError('Each tag must be 1-50 characters')
+            if not re.match(r'^[a-zA-Z0-9_-]+$', tag):
+                raise ValueError('Tags can only contain letters, numbers, hyphens, and underscores')
+            validated_tags.append(tag)
+        
+        return list(set(validated_tags))  # Remove duplicates
+    
+    class Config:
+        extra = "forbid"  # SECURE: Prevent mass assignment
+
+
+class TaskUpdateRequest(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    priority: Optional[str] = None
+    status: Optional[str] = None
+    due_date: Optional[datetime] = None
+    tags: Optional[List[str]] = None
+    
+    @validator('title')
+    def validate_title(cls, v):
+        if v is None:
+            return v
+        if len(v.strip()) < 1:
+            raise ValueError('Title cannot be empty')
+        if len(v) > 200:
+            raise ValueError('Title must be less than 200 characters')
+        # XSS protection
+        if re.search(r'<[^>]*>', v):
+            raise ValueError('Title cannot contain HTML tags')
+        return v.strip()
+    
+    @validator('description')
+    def validate_description(cls, v):
+        if v is None:
+            return v
+        if len(v) > 2000:
+            raise ValueError('Description must be less than 2000 characters')
+        # XSS protection
+        if re.search(r'<[^>]*>', v):
+            raise ValueError('Description cannot contain HTML tags')
+        return v.strip()
+    
+    @validator('priority')
+    def validate_priority(cls, v):
+        if v is None:
+            return v
+        if v not in ['low', 'medium', 'high']:
+            raise ValueError('Priority must be one of: low, medium, high')
+        return v
+    
+    @validator('status')
+    def validate_status(cls, v):
+        if v is None:
+            return v
+        if v not in ['pending', 'in_progress', 'completed', 'cancelled']:
+            raise ValueError('Status must be one of: pending, in_progress, completed, cancelled')
+        return v
+    
+    @validator('tags')
+    def validate_tags(cls, v):
+        if v is None:
+            return v
+        if len(v) > 10:
+            raise ValueError('Maximum 10 tags allowed')
+        
+        validated_tags = []
+        for tag in v:
+            if not isinstance(tag, str):
+                raise ValueError('Tags must be strings')
+            tag = tag.strip().lower()
+            if len(tag) < 1 or len(tag) > 50:
+                raise ValueError('Each tag must be 1-50 characters')
+            if not re.match(r'^[a-zA-Z0-9_-]+$', tag):
+                raise ValueError('Tags can only contain letters, numbers, hyphens, and underscores')
+            validated_tags.append(tag)
+        
+        return list(set(validated_tags))  # Remove duplicates
+    
+    class Config:
+        extra = "forbid"
+
+
+class TaskSearchRequest(BaseModel):
+    query: str
+    search_fields: Optional[List[str]] = ["title", "description"]
+    
+    @validator('query')
+    def validate_query(cls, v):
+        if len(v.strip()) < 2:
+            raise ValueError('Search query must be at least 2 characters')
+        if len(v) > 100:
+            raise ValueError('Search query must be less than 100 characters')
+        # SECURE: Prevent injection attempts
+        if re.search(r'[<>"\';]', v):
+            raise ValueError('Search query contains invalid characters')
+        return v.strip()
+    
+    @validator('search_fields')
+    def validate_search_fields(cls, v):
+        if v is None:
+            return ["title", "description"]
+        
+        allowed_fields = ["title", "description"]
+        for field in v:
+            if field not in allowed_fields:
+                raise ValueError(f'Invalid search field: {field}. Allowed: {", ".join(allowed_fields)}')
+        
+        return v
+    
+    class Config:
+        extra = "forbid"
+
+
+class TaskResponse(BaseModel):
+    id: str
+    title: str
+    description: Optional[str]
+    status: str
+    priority: str
+    due_date: Optional[datetime]
+    tags: List[str]
+    owner_id: str
+    created_at: datetime
+    updated_at: Optional[datetime]
+    
+    class Config:
+        from_attributes = True
+
+
+class TaskWithOwnerResponse(BaseModel):
+    id: str
+    title: str
+    description: Optional[str]
+    status: str
+    priority: str
+    due_date: Optional[datetime]
+    tags: List[str]
+    owner_id: str
+    owner_username: str
+    created_at: datetime
+    updated_at: Optional[datetime]
+    
+    class Config:
+        from_attributes = True
+
+
+# Task CRUD Endpoints
+@router.post("/", status_code=status.HTTP_201_CREATED, response_model=TaskResponse)
+async def create_task(
+    request: TaskCreateRequest,
+    current_user = Depends(auth_deps["get_current_active_user"]),
+    db: Session = Depends(get_secure_db)
+) -> TaskResponse:
+    """
+    SECURE: Controlled task creation with validation and ownership
+    """
+    try:
+        # SECURE: Create task with validated data and automatic ownership
+        task = Task(
+            title=request.title,
+            description=request.description,
+            priority=request.priority,
+            due_date=request.due_date,
+            tags=request.tags,
+            owner_id=current_user.id
+        )
+        
+        db.add(task)
+        db.commit()
+        
+        return TaskResponse.from_orm(task)
+        
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=\"Task creation failed. Please try again.\"
+        )
+
+
+@router.get(\"/\", response_model=List[TaskResponse])
+async def list_tasks(
+    limit: int = Query(10, ge=1, le=100),  # SECURE: Strict limits
+    offset: int = Query(0, ge=0),
+    status_filter: Optional[str] = Query(None, alias=\"status\"),
+    priority_filter: Optional[str] = Query(None, alias=\"priority\"),
+    current_user = Depends(auth_deps[\"get_current_active_user\"]),
+    db: Session = Depends(get_secure_db)
+) -> List[TaskResponse]:
+    \"\"\"
+    SECURE: List only user's own tasks with proper filtering
+    \"\"\"
+    try:
+        # SECURE: Only return current user's tasks
+        query = db.query(Task).filter(Task.owner_id == current_user.id)
+        
+        # SECURE: Validate and apply filters
+        if status_filter:
+            if status_filter not in ['pending', 'in_progress', 'completed', 'cancelled']:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=\"Invalid status filter\"
+                )
+            query = query.filter(Task.status == status_filter)
+        
+        if priority_filter:
+            if priority_filter not in ['low', 'medium', 'high']:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=\"Invalid priority filter\"
+                )
+            query = query.filter(Task.priority == priority_filter)
+        
+        tasks = query.offset(offset).limit(limit).all()
+        
+        return [TaskResponse.from_orm(task) for task in tasks]
+        
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=\"Failed to retrieve tasks. Please try again.\"
+        )
+
+
+@router.get(\"/{task_id}\", response_model=TaskResponse)
+async def get_task(
+    task_id: str,
+    current_user = Depends(auth_deps[\"get_current_active_user\"]),
+    db: Session = Depends(get_secure_db)
+) -> TaskResponse:
+    \"\"\"
+    SECURE: Get task with ownership validation
+    \"\"\"
+    try:
+        # SECURE: Validate UUID format
+        task_uuid = uuid.UUID(task_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=\"Invalid task ID format\"
+        )
+    
+    task = db.query(Task).filter(Task.id == task_uuid).first()
+    
+    if not task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=\"Task not found\"
+        )
+    
+    # SECURE: Ownership validation
+    if not task.can_be_accessed_by(current_user.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=\"Access denied\"
+        )
+    
+    return TaskResponse.from_orm(task)
+
+
+@router.put(\"/{task_id}\", response_model=TaskResponse)
+async def update_task(
+    task_id: str,
+    request: TaskUpdateRequest,
+    current_user = Depends(auth_deps[\"get_current_active_user\"]),
+    db: Session = Depends(get_secure_db)
+) -> TaskResponse:
+    \"\"\"
+    SECURE: Update task with ownership validation and field control
+    \"\"\"
+    try:
+        # SECURE: Validate UUID format
+        task_uuid = uuid.UUID(task_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=\"Invalid task ID format\"
+        )
+    
+    task = db.query(Task).filter(Task.id == task_uuid).first()
+    
+    if not task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=\"Task not found\"
+        )
+    
+    # SECURE: Ownership validation
+    if not task.can_be_accessed_by(current_user.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=\"Access denied\"
+        )
+    
+    try:
+        # SECURE: Only update provided fields
+        if request.title is not None:
+            task.title = request.title
+        
+        if request.description is not None:
+            task.description = request.description
+        
+        if request.priority is not None:
+            task.priority = request.priority
+        
+        if request.status is not None:
+            task.status = request.status
+        
+        if request.due_date is not None:
+            task.due_date = request.due_date
+        
+        if request.tags is not None:
+            task.tags = request.tags
+        
+        task.updated_at = datetime.utcnow()
+        
+        db.commit()
+        
+        return TaskResponse.from_orm(task)
+        
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=\"Task update failed. Please try again.\"
+        )
+
+
+@router.delete(\"/{task_id}\")
+async def delete_task(
+    task_id: str,
+    current_user = Depends(auth_deps[\"get_current_active_user\"]),
+    db: Session = Depends(get_secure_db)
+) -> Dict[str, Any]:
+    \"\"\"
+    SECURE: Delete task with ownership validation
+    \"\"\"
+    try:
+        # SECURE: Validate UUID format
+        task_uuid = uuid.UUID(task_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=\"Invalid task ID format\"
+        )
+    
+    task = db.query(Task).filter(Task.id == task_uuid).first()
+    
+    if not task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=\"Task not found\"
+        )
+    
+    # SECURE: Ownership validation
+    if not task.can_be_accessed_by(current_user.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=\"Access denied\"
+        )
+    
+    try:
+        db.delete(task)
+        db.commit()
+        
+        return {
+            \"message\": \"Task deleted successfully\"
+        }
+        
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=\"Task deletion failed. Please try again.\"
+        )
+
+
+@router.post(\"/search\", response_model=List[TaskResponse])
+async def search_tasks(
+    request: TaskSearchRequest,
+    current_user = Depends(auth_deps[\"get_current_active_user\"]),
+    db: Session = Depends(get_secure_db)
+) -> List[TaskResponse]:
+    \"\"\"
+    SECURE: Safe task search with parameterized queries and ownership
+    \"\"\"
+    try:
+        # SECURE: Only search current user's tasks
+        query = db.query(Task).filter(Task.owner_id == current_user.id)
+        
+        # SECURE: Parameterized search
+        search_term = f\"%{request.query}%\"
+        
+        conditions = []
+        if \"title\" in request.search_fields:
+            conditions.append(Task.title.ilike(search_term))
+        
+        if \"description\" in request.search_fields:
+            conditions.append(Task.description.ilike(search_term))
+        
+        if conditions:
+            # Use OR condition for multiple fields
+            from sqlalchemy import or_
+            query = query.filter(or_(*conditions))
+        
+        # SECURE: Limit results
+        tasks = query.limit(50).all()
+        
+        return [TaskResponse.from_orm(task) for task in tasks]
+        
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=\"Search failed. Please try again.\"
+        )
+
+
+@router.post(\"/{task_id}/assign\")
+async def assign_task(
+    task_id: str,
+    assignee_id: str,
+    current_user = Depends(auth_deps[\"get_current_active_user\"]),
+    db: Session = Depends(get_secure_db)
+) -> Dict[str, Any]:
+    \"\"\"
+    SECURE: Task assignment with ownership validation
+    \"\"\"
+    try:
+        # SECURE: Validate UUID formats
+        task_uuid = uuid.UUID(task_id)
+        assignee_uuid = uuid.UUID(assignee_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=\"Invalid ID format\"
+        )
+    
+    task = db.query(Task).filter(Task.id == task_uuid).first()
+    
+    if not task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=\"Task not found\"
+        )
+    
+    # SECURE: Only task owner can assign tasks
+    if task.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=\"Only task owner can assign tasks\"
+        )
+    
+    assignee = db.query(User).filter(User.id == assignee_uuid).first()
+    
+    if not assignee or not assignee.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=\"Assignee not found or inactive\"
+        )
+    
+    try:
+        task.assignee_id = assignee_uuid
+        task.updated_at = datetime.utcnow()
+        db.commit()
+        
+        return {
+            \"message\": f\"Task assigned to {assignee.username}\",
+            \"assignee\": {
+                \"id\": str(assignee.id),
+                \"username\": assignee.username,
+                \"full_name\": assignee.full_name
+            }
+        }
+        
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=\"Task assignment failed. Please try again.\"
+        )
+
+
+@router.get(\"/stats/summary\")
+async def get_task_stats(
+    current_user = Depends(auth_deps[\"get_current_active_user\"]),
+    db: Session = Depends(get_secure_db)
+) -> Dict[str, Any]:
+    \"\"\"
+    SECURE: User's own task statistics
+    \"\"\"
+    try:
+        # SECURE: Only current user's tasks
+        base_query = db.query(Task).filter(Task.owner_id == current_user.id)
+        
+        stats = {
+            \"total_tasks\": base_query.count(),
+            \"pending\": base_query.filter(Task.status == \"pending\").count(),
+            \"in_progress\": base_query.filter(Task.status == \"in_progress\").count(),
+            \"completed\": base_query.filter(Task.status == \"completed\").count(),
+            \"cancelled\": base_query.filter(Task.status == \"cancelled\").count(),
+            \"high_priority\": base_query.filter(Task.priority == \"high\").count(),
+            \"overdue\": base_query.filter(
+                Task.due_date < datetime.utcnow(),
+                Task.status.in_([\"pending\", \"in_progress\"])
+            ).count()
+        }
+        
+        return stats
+        
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=\"Failed to retrieve statistics. Please try again.\"
+        )
+
+
+# Health check endpoint
+@router.get(\"/health\")
+async def tasks_health_check() -> Dict[str, Any]:
+    \"\"\"
+    SECURE: Basic health check without system information disclosure
+    \"\"\"
+    return {
+        \"status\": \"healthy\",
+        \"service\": \"tasks\",
+        \"timestamp\": datetime.utcnow().isoformat()
+    }
+
+
+# No debug endpoints in secure version - they would violate security principles"

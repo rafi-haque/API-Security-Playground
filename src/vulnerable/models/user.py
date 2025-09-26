@@ -11,7 +11,7 @@ from sqlalchemy.orm import relationship
 from src.shared.database import Base
 
 
-class User(Base):
+class VulnerableUser(Base):
     """Vulnerable User model with security flaws"""
     __tablename__ = "vulnerable_users"
     
@@ -48,7 +48,7 @@ class User(Base):
     reset_token_expires = Column(DateTime)
     
     # Relationships - VULNERABILITY: No proper ownership validation
-    tasks = relationship("Task", back_populates="owner", cascade="all, delete-orphan")
+    tasks = relationship("VulnerableTask", back_populates="owner", cascade="all, delete-orphan")
     
     def __init__(self, **kwargs):
         """VULNERABILITY: Mass assignment - accepts any keyword arguments"""
@@ -88,7 +88,9 @@ class User(Base):
     def check_password(self, password: str) -> bool:
         """VULNERABILITY: Weak password comparison"""
         # Simplified comparison - real implementation would use bcrypt
-        return self.password_hash == password  # Timing attack vulnerable
+        import hashlib
+        input_hash = hashlib.md5(password.encode()).hexdigest()
+        return self.password_hash == input_hash  # Timing attack vulnerable
     
     def set_password(self, password: str):
         """VULNERABILITY: Weak password hashing"""

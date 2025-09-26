@@ -8,17 +8,17 @@ from sqlalchemy.orm import Session
 from typing import Dict, Any, Optional, List
 import json
 
-from src.shared.database.connection import get_db
+from src.shared.database import get_vulnerable_db
 from src.vulnerable.services.auth_service import VulnerableAuthService
-from src.vulnerable.models.task import Task
-from src.vulnerable.models.user import User
+from src.vulnerable.models.task import VulnerableTask as Task
+from src.vulnerable.models.user import VulnerableUser as User
 from src.shared.middleware.auth import create_auth_dependency
 
 # Create router
-router = APIRouter(prefix="/tasks", tags=["tasks"])
+router = APIRouter(tags=["tasks"])
 
 # Create auth dependencies
-auth_deps = create_auth_dependency(VulnerableAuthService, get_db)
+auth_deps = create_auth_dependency(VulnerableAuthService, get_vulnerable_db)
 
 
 # Request/Response Models
@@ -47,7 +47,7 @@ class TaskSearchRequest(BaseModel):
 async def create_task(
     request: TaskCreateRequest,
     current_user = Depends(auth_deps["get_current_user"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Mass assignment allows setting any field
@@ -88,7 +88,7 @@ async def list_tasks(
     offset: int = Query(0, ge=0),
     owner_id: Optional[int] = None,  # VULNERABILITY: Allows querying any user's tasks
     current_user = Depends(auth_deps["optional_auth"]),  # Optional auth
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: BOLA - can access any user's tasks, no authentication required
@@ -121,7 +121,7 @@ async def list_tasks(
 async def get_task(
     task_id: int,
     current_user = Depends(auth_deps["optional_auth"]),  # Optional auth
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: BOLA - no ownership check, anyone can access any task
@@ -160,7 +160,7 @@ async def update_task(
     task_id: int,
     request: TaskUpdateRequest,
     current_user = Depends(auth_deps["get_current_user"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: BOLA - no ownership check, mass assignment
@@ -216,7 +216,7 @@ async def update_task(
 async def delete_task(
     task_id: int,
     current_user = Depends(auth_deps["get_current_user"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: BOLA - no ownership check for deletion
@@ -255,7 +255,7 @@ async def delete_task(
 async def search_tasks(
     request: TaskSearchRequest,
     current_user = Depends(auth_deps["optional_auth"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: SQL injection through raw query construction
@@ -328,7 +328,7 @@ async def assign_task(
     task_id: int,
     assignee_id: int,
     current_user = Depends(auth_deps["get_current_user"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: No ownership check, can assign any task to anyone
@@ -367,7 +367,7 @@ async def share_task(
     task_id: int,
     share_with_user_id: int,
     current_user = Depends(auth_deps["get_current_user"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: No ownership check, information disclosure
@@ -405,7 +405,7 @@ async def share_task(
 async def get_task_history(
     task_id: int,
     current_user = Depends(auth_deps["optional_auth"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: No access control, exposes task history to anyone
@@ -454,7 +454,7 @@ async def get_task_history(
 @router.get("/debug/all-tasks")
 async def debug_list_all_tasks(
     include_deleted: bool = False,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Debug endpoint exposes all tasks without authentication
@@ -481,7 +481,7 @@ async def debug_list_all_tasks(
 
 @router.get("/debug/stats")
 async def debug_task_statistics(
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Debug endpoint exposes internal statistics

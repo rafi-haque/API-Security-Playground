@@ -7,16 +7,18 @@ from typing import Dict, List, Optional, Callable, Any
 from fastapi import Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 import time
 
 
-class SecurityHeadersMiddleware:
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     """
     Comprehensive security headers middleware for FastAPI applications
     Implements security best practices with configurable policies
     """
     
     def __init__(self,
+                 app,
                  version: str = "secure",
                  enable_hsts: bool = True,
                  enable_csp: bool = True,
@@ -27,6 +29,7 @@ class SecurityHeadersMiddleware:
                  enable_permissions_policy: bool = True,
                  custom_headers: Optional[Dict[str, str]] = None):
         
+        super().__init__(app)
         self.version = version
         self.enable_hsts = enable_hsts and version == "secure"  # Only secure version should have HSTS
         self.enable_csp = enable_csp
@@ -157,7 +160,7 @@ class SecurityHeadersMiddleware:
         # Add custom headers
         self.headers.update(self.custom_headers)
     
-    async def __call__(self, request: Request, call_next: Callable) -> Response:
+    async def dispatch(self, request: Request, call_next: Callable) -> Response:
         """
         Main middleware function to add security headers
         """
@@ -233,25 +236,25 @@ class CORSConfigurationMiddleware:
         """
         if version == "vulnerable":
             # Vulnerable CORS configuration
-            return CORSMiddleware(
-                allow_origins=["*"],  # VULNERABLE: Allows all origins
-                allow_credentials=True,  # VULNERABLE: With wildcard origin
-                allow_methods=["*"],  # VULNERABLE: Allows all methods
-                allow_headers=["*"],  # VULNERABLE: Allows all headers
-                expose_headers=["*"],  # VULNERABLE: Exposes all headers
-                max_age=86400  # 24 hours
-            )
+            return {
+                "allow_origins": ["*"],  # VULNERABLE: Allows all origins
+                "allow_credentials": True,  # VULNERABLE: With wildcard origin
+                "allow_methods": ["*"],  # VULNERABLE: Allows all methods
+                "allow_headers": ["*"],  # VULNERABLE: Allows all headers
+                "expose_headers": ["*"],  # VULNERABLE: Exposes all headers
+                "max_age": 86400  # 24 hours
+            }
         else:
             # Secure CORS configuration
-            return CORSMiddleware(
-                allow_origins=[
+            return {
+                "allow_origins": [
                     "https://localhost:3000",
                     "https://127.0.0.1:3000",
                     "https://api-security-playground.com"
                 ],  # SECURE: Specific allowed origins
-                allow_credentials=True,
-                allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],  # SECURE: Specific methods
-                allow_headers=[
+                "allow_credentials": True,
+                "allow_methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],  # SECURE: Specific methods
+                "allow_headers": [
                     "Authorization",
                     "Content-Type",
                     "X-Requested-With",
@@ -259,13 +262,13 @@ class CORSConfigurationMiddleware:
                     "Origin",
                     "X-CSRF-Token"
                 ],  # SECURE: Specific headers
-                expose_headers=[
+                "expose_headers": [
                     "X-RateLimit-Limit",
                     "X-RateLimit-Remaining",
                     "X-RateLimit-Reset"
                 ],  # SECURE: Only necessary headers
-                max_age=3600  # 1 hour
-            )
+                "max_age": 3600  # 1 hour
+            }
 
 
 class ContentSecurityPolicyMiddleware:

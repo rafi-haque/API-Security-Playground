@@ -8,15 +8,15 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from typing import Dict, Any
 
-from src.shared.database.connection import get_db
+from src.shared.database import get_vulnerable_db
 from src.vulnerable.services.auth_service import VulnerableAuthService
 from src.shared.middleware.auth import create_auth_dependency, security
 
 # Create router
-router = APIRouter(prefix="/auth", tags=["authentication"])
+router = APIRouter(tags=["authentication"])
 
 # Create auth dependencies
-auth_deps = create_auth_dependency(VulnerableAuthService, get_db)
+auth_deps = create_auth_dependency(VulnerableAuthService, get_vulnerable_db)
 
 
 # Request/Response Models
@@ -54,7 +54,7 @@ class PasswordChangeRequest(BaseModel):
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 async def register_user(
     request: UserRegistrationRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Mass assignment, no input validation, information disclosure
@@ -84,7 +84,7 @@ async def register_user(
 async def login_user(
     request: LoginRequest,
     http_request: Request,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: No rate limiting, timing attacks, information disclosure
@@ -134,7 +134,7 @@ async def login_user(
 @router.post("/logout")
 async def logout_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Doesn't actually invalidate tokens
@@ -153,7 +153,7 @@ async def logout_user(
 @router.post("/password-reset/request")
 async def request_password_reset(
     request: PasswordResetRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Email enumeration, exposes reset tokens
@@ -180,7 +180,7 @@ async def request_password_reset(
 @router.post("/password-reset/confirm")
 async def confirm_password_reset(
     request: PasswordResetConfirm,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: No password validation, timing attacks
@@ -208,7 +208,7 @@ async def confirm_password_reset(
 async def change_password(
     request: PasswordChangeRequest,
     current_user = Depends(auth_deps["get_current_user"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: No current password verification, weak validation
@@ -260,7 +260,7 @@ async def get_user_profile(
 @router.get("/verify-token")
 async def verify_token(
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Exposes token validation details
@@ -297,7 +297,7 @@ async def elevate_user_privileges(
     target_user_id: int,
     new_role: str,
     current_user = Depends(auth_deps["get_current_user"]),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: No authorization check for privilege elevation
@@ -328,12 +328,12 @@ async def elevate_user_privileges(
 # Debug endpoints (should never exist in production)
 @router.get("/debug/users")
 async def debug_list_users(
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Debug endpoint exposes all users
     """
-    from src.vulnerable.models.user import User
+    from src.vulnerable.models.user import VulnerableUser as User
     
     users = db.query(User).all()
     
@@ -346,12 +346,12 @@ async def debug_list_users(
 
 @router.get("/debug/sessions")
 async def debug_list_sessions(
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_vulnerable_db)
 ) -> Dict[str, Any]:
     """
     VULNERABILITY: Debug endpoint exposes active sessions
     """
-    from src.vulnerable.models.user import User
+    from src.vulnerable.models.user import VulnerableUser as User
     
     users_with_sessions = db.query(User).filter(User.session_token.isnot(None)).all()
     
