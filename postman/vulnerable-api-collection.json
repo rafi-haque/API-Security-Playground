@@ -1,0 +1,639 @@
+{
+	"info": {
+		"_postman_id": "vulnerable-api-collection",
+		"name": "API Security Playground - Vulnerable Version",
+		"description": "⚠️ **VULNERABLE API ENDPOINTS** ⚠️\n\nThis collection demonstrates various API security vulnerabilities from the OWASP API Security Top 10.\n\n**WARNING**: These endpoints intentionally contain security flaws for educational purposes.\n\n## Vulnerabilities Demonstrated:\n- API1: Broken Object Level Authorization\n- API2: Broken User Authentication\n- API3: Excessive Data Exposure\n- API4: Lack of Resources & Rate Limiting\n- API5: Broken Function Level Authorization\n- API6: Mass Assignment\n- API7: Security Misconfiguration\n- API8: Injection\n- API9: Improper Assets Management\n- API10: Insufficient Logging & Monitoring\n\n## Setup:\n1. Start the vulnerable API server: `python -m src.shared.app_factory vulnerable 8001`\n2. Update the `baseUrl` variable to match your server\n3. Run the requests to see vulnerabilities in action\n\n## Base URL Configuration:\n- Local Development: http://localhost:8001\n- Docker: http://localhost:8001",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Authentication",
+			"description": "Authentication endpoints demonstrating broken authentication vulnerabilities",
+			"item": [
+				{
+					"name": "Register User",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"testuser\",\n  \"email\": \"test@example.com\",\n  \"password\": \"password123\",\n  \"full_name\": \"Test User\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/auth/register",
+							"host": ["{{baseUrl}}"],
+							"path": ["auth", "register"]
+						},
+						"description": "Register a new user. No password complexity requirements in vulnerable version."
+					}
+				},
+				{
+					"name": "Login - Normal",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"testuser\",\n  \"password\": \"password123\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/auth/login",
+							"host": ["{{baseUrl}}"],
+							"path": ["auth", "login"]
+						},
+						"description": "Normal login attempt"
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 200) {",
+									"    const response = pm.response.json();",
+									"    pm.collectionVariables.set('authToken', response.access_token);",
+									"    pm.collectionVariables.set('userId', response.user.id);",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "Login - SQL Injection Attempt",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"admin' OR '1'='1' --\",\n  \"password\": \"anything\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/auth/login",
+							"host": ["{{baseUrl}}"],
+							"path": ["auth", "login"]
+						},
+						"description": "SQL Injection attempt - should succeed in vulnerable version"
+					}
+				},
+				{
+					"name": "Login - Brute Force Test",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"admin\",\n  \"password\": \"wrong{{$randomInt}}\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/auth/login",
+							"host": ["{{baseUrl}}"],
+							"path": ["auth", "login"]
+						},
+						"description": "Brute force attempt - no rate limiting in vulnerable version"
+					}
+				},
+				{
+					"name": "Refresh Token",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/auth/refresh",
+							"host": ["{{baseUrl}}"],
+							"path": ["auth", "refresh"]
+						},
+						"description": "Refresh JWT token"
+					}
+				}
+			]
+		},
+		{
+			"name": "Users",
+			"description": "User management endpoints demonstrating various vulnerabilities",
+			"item": [
+				{
+					"name": "Get All Users - No Auth",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/users",
+							"host": ["{{baseUrl}}"],
+							"path": ["users"]
+						},
+						"description": "Get all users without authentication - should work in vulnerable version"
+					}
+				},
+				{
+					"name": "Get User Profile - Own",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/users/{{userId}}",
+							"host": ["{{baseUrl}}"],
+							"path": ["users", "{{userId}}"]
+						},
+						"description": "Get own user profile"
+					}
+				},
+				{
+					"name": "Get User Profile - BOLA Attack",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/users/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["users", "1"]
+						},
+						"description": "Broken Object Level Authorization - access other user's profile"
+					}
+				},
+				{
+					"name": "Update User - Mass Assignment",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"full_name\": \"Updated Name\",\n  \"email\": \"updated@example.com\",\n  \"is_admin\": true,\n  \"is_active\": true,\n  \"role\": \"admin\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/users/{{userId}}",
+							"host": ["{{baseUrl}}"],
+							"path": ["users", "{{userId}}"]
+						},
+						"description": "Mass assignment vulnerability - try to escalate privileges"
+					}
+				},
+				{
+					"name": "Search Users - Injection",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/users/search?query=admin' UNION SELECT * FROM users --",
+							"host": ["{{baseUrl}}"],
+							"path": ["users", "search"],
+							"query": [
+								{
+									"key": "query",
+									"value": "admin' UNION SELECT * FROM users --"
+								}
+							]
+						},
+						"description": "SQL injection in search functionality"
+					}
+				},
+				{
+					"name": "Upload Avatar - Malicious File",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "file",
+									"type": "file",
+									"src": "/path/to/malicious.php",
+									"description": "Upload a PHP file (should be blocked in secure version)"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseUrl}}/users/{{userId}}/avatar",
+							"host": ["{{baseUrl}}"],
+							"path": ["users", "{{userId}}", "avatar"]
+						},
+						"description": "File upload vulnerability - try to upload executable file"
+					}
+				}
+			]
+		},
+		{
+			"name": "Tasks",
+			"description": "Task management endpoints demonstrating authorization flaws",
+			"item": [
+				{
+					"name": "Create Task",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"title\": \"Test Task\",\n  \"description\": \"This is a test task\",\n  \"priority\": \"high\",\n  \"due_date\": \"2024-12-31T23:59:59\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/tasks",
+							"host": ["{{baseUrl}}"],
+							"path": ["tasks"]
+						},
+						"description": "Create a new task"
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 201) {",
+									"    const response = pm.response.json();",
+									"    pm.collectionVariables.set('taskId', response.id);",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "Get All Tasks - No Auth",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/tasks",
+							"host": ["{{baseUrl}}"],
+							"path": ["tasks"]
+						},
+						"description": "Get all tasks without authentication"
+					}
+				},
+				{
+					"name": "Get Task - BOLA Attack",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/tasks/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["tasks", "1"]
+						},
+						"description": "Try to access another user's task"
+					}
+				},
+				{
+					"name": "Update Task - BOLA Attack",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"title\": \"Hacked Task\",\n  \"description\": \"I modified someone else's task!\",\n  \"status\": \"completed\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/tasks/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["tasks", "1"]
+						},
+						"description": "Try to update another user's task"
+					}
+				},
+				{
+					"name": "Delete Task - BOLA Attack",
+					"request": {
+						"method": "DELETE",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/tasks/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["tasks", "1"]
+						},
+						"description": "Try to delete another user's task"
+					}
+				},
+				{
+					"name": "Search Tasks - Injection",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/tasks/search?query=test' OR '1'='1' --",
+							"host": ["{{baseUrl}}"],
+							"path": ["tasks", "search"],
+							"query": [
+								{
+									"key": "query",
+									"value": "test' OR '1'='1' --"
+								}
+							]
+						},
+						"description": "SQL injection in task search"
+					}
+				}
+			]
+		},
+		{
+			"name": "Admin",
+			"description": "Admin endpoints demonstrating broken function level authorization",
+			"item": [
+				{
+					"name": "Get All Users - Admin",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/admin/users",
+							"host": ["{{baseUrl}}"],
+							"path": ["admin", "users"]
+						},
+						"description": "Access admin endpoint without admin privileges"
+					}
+				},
+				{
+					"name": "Delete User - No Auth Check",
+					"request": {
+						"method": "DELETE",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"justification\": \"Testing admin access\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/admin/users/2",
+							"host": ["{{baseUrl}}"],
+							"path": ["admin", "users", "2"]
+						},
+						"description": "Try to delete user without admin privileges"
+					}
+				},
+				{
+					"name": "System Stats - No Auth",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/admin/stats",
+							"host": ["{{baseUrl}}"],
+							"path": ["admin", "stats"]
+						},
+						"description": "Access system stats without authentication"
+					}
+				},
+				{
+					"name": "Audit Logs - Information Disclosure",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/admin/audit-logs",
+							"host": ["{{baseUrl}}"],
+							"path": ["admin", "audit-logs"]
+						},
+						"description": "Access audit logs - may expose sensitive information"
+					}
+				}
+			]
+		},
+		{
+			"name": "Rate Limiting Tests",
+			"description": "Test rate limiting vulnerabilities",
+			"item": [
+				{
+					"name": "Rapid Login Attempts",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"admin\",\n  \"password\": \"wrong{{$randomInt}}\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/auth/login",
+							"host": ["{{baseUrl}}"],
+							"path": ["auth", "login"]
+						},
+						"description": "Test rate limiting on login endpoint (run multiple times quickly)"
+					}
+				},
+				{
+					"name": "Rapid API Calls",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/users",
+							"host": ["{{baseUrl}}"],
+							"path": ["users"]
+						},
+						"description": "Test general rate limiting (run multiple times quickly)"
+					}
+				}
+			]
+		},
+		{
+			"name": "Information Disclosure",
+			"description": "Test for excessive data exposure and information disclosure",
+			"item": [
+				{
+					"name": "Error Information Disclosure",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/nonexistent-endpoint",
+							"host": ["{{baseUrl}}"],
+							"path": ["nonexistent-endpoint"]
+						},
+						"description": "Test error messages for information disclosure"
+					}
+				},
+				{
+					"name": "Server Info Disclosure",
+					"request": {
+						"method": "OPTIONS",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/",
+							"host": ["{{baseUrl}}"],
+							"path": [""]
+						},
+						"description": "Check for server information disclosure in headers"
+					}
+				},
+				{
+					"name": "Debug Info Disclosure",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "X-Debug",
+								"value": "true"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/version",
+							"host": ["{{baseUrl}}"],
+							"path": ["version"]
+						},
+						"description": "Check for debug information disclosure"
+					}
+				}
+			]
+		}
+	],
+	"event": [
+		{
+			"listen": "prerequest",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					""
+				]
+			}
+		},
+		{
+			"listen": "test",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					""
+				]
+			}
+		}
+	],
+	"variable": [
+		{
+			"key": "baseUrl",
+			"value": "http://localhost:8001",
+			"description": "Base URL for the vulnerable API"
+		},
+		{
+			"key": "authToken",
+			"value": "",
+			"description": "JWT authentication token"
+		},
+		{
+			"key": "userId",
+			"value": "",
+			"description": "Current user ID"
+		},
+		{
+			"key": "taskId",
+			"value": "",
+			"description": "Created task ID"
+		}
+	]
+}

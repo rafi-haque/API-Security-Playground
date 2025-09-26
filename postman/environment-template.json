@@ -1,0 +1,84 @@
+{
+	"info": {
+		"_postman_id": "environment-template",
+		"name": "API Security Playground - Environment Template",
+		"description": "Environment variables for API Security Playground testing"
+	},
+	"values": [
+		{
+			"key": "vulnerable_base_url",
+			"value": "http://localhost:8001",
+			"description": "Base URL for vulnerable API version"
+		},
+		{
+			"key": "secure_base_url",
+			"value": "http://localhost:8000",
+			"description": "Base URL for secure API version"
+		},
+		{
+			"key": "docker_vulnerable_url",
+			"value": "http://localhost:8001",
+			"description": "Docker vulnerable API URL"
+		},
+		{
+			"key": "docker_secure_url",
+			"value": "http://localhost:8000",
+			"description": "Docker secure API URL"
+		},
+		{
+			"key": "vulnerable_auth_token",
+			"value": "",
+			"description": "JWT token for vulnerable API"
+		},
+		{
+			"key": "secure_auth_token",
+			"value": "",
+			"description": "JWT token for secure API"
+		},
+		{
+			"key": "vulnerable_user_id",
+			"value": "",
+			"description": "User ID for vulnerable API tests"
+		},
+		{
+			"key": "secure_user_id",
+			"value": "",
+			"description": "User ID for secure API tests"
+		},
+		{
+			"key": "test_username",
+			"value": "testuser",
+			"description": "Test username for registration/login"
+		},
+		{
+			"key": "test_password",
+			"value": "password123",
+			"description": "Test password (weak for vulnerable version)"
+		},
+		{
+			"key": "secure_test_password",
+			"value": "SecurePass123!",
+			"description": "Strong password for secure version"
+		},
+		{
+			"key": "test_email",
+			"value": "test@example.com",
+			"description": "Test email address"
+		},
+		{
+			"key": "admin_username",
+			"value": "admin",
+			"description": "Admin username for testing"
+		},
+		{
+			"key": "admin_password",
+			"value": "admin123",
+			"description": "Admin password (weak for vulnerable version)"
+		},
+		{
+			"key": "secure_admin_password",
+			"value": "SecureAdmin123!",
+			"description": "Strong admin password for secure version"
+		}
+	]
+}

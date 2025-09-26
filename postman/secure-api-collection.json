@@ -1,0 +1,942 @@
+{
+	"info": {
+		"_postman_id": "secure-api-collection",
+		"name": "API Security Playground - Secure Version",
+		"description": "✅ **SECURE API ENDPOINTS** ✅\n\nThis collection demonstrates secure API implementations following security best practices.\n\n## Security Features Demonstrated:\n- ✅ Proper Object Level Authorization\n- ✅ Strong User Authentication with JWT\n- ✅ Controlled Data Exposure\n- ✅ Rate Limiting & Abuse Protection\n- ✅ Function Level Authorization (RBAC)\n- ✅ Input Validation & Mass Assignment Protection\n- ✅ Security Configuration (Headers, CORS)\n- ✅ Injection Protection (Parameterized Queries)\n- ✅ Proper Asset Management\n- ✅ Comprehensive Logging & Monitoring\n\n## Setup:\n1. Start the secure API server: `python -m src.shared.app_factory secure 8000`\n2. Update the `baseUrl` variable to match your server\n3. Run the requests to see security controls in action\n\n## Base URL Configuration:\n- Local Development: http://localhost:8000\n- Docker: http://localhost:8000\n\n## Authentication:\nMost endpoints require JWT authentication. Use the login endpoint first to get a token.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Authentication",
+			"description": "Secure authentication endpoints with proper validation and protection",
+			"item": [
+				{
+					"name": "Register User",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"secureuser\",\n  \"email\": \"secure@example.com\",\n  \"password\": \"SecurePass123!\",\n  \"full_name\": \"Secure User\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/auth/register",
+							"host": ["{{baseUrl}}"],
+							"path": ["auth", "register"]
+						},
+						"description": "Register with strong password requirements and validation"
+					}
+				},
+				{
+					"name": "Login - Valid Credentials",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"secureuser\",\n  \"password\": \"SecurePass123!\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/auth/login",
+							"host": ["{{baseUrl}}"],
+							"path": ["auth", "login"]
+						},
+						"description": "Secure login with proper authentication"
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 200) {",
+									"    const response = pm.response.json();",
+									"    pm.collectionVariables.set('authToken', response.access_token);",
+									"    pm.collectionVariables.set('userId', response.user.id);",
+									"    pm.test('Login successful', function () {",
+									"        pm.expect(response.access_token).to.be.a('string');",
+									"        pm.expect(response.user.id).to.be.a('number');",
+									"    });",
+									"} else {",
+									"    pm.test('Login failed as expected', function () {",
+									"        pm.expect(pm.response.code).to.be.oneOf([400, 401, 429]);",
+									"    });",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "Login - SQL Injection Blocked",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"admin' OR '1'='1' --\",\n  \"password\": \"anything\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/auth/login",
+							"host": ["{{baseUrl}}"],
+							"path": ["auth", "login"]
+						},
+						"description": "SQL Injection attempt - should be blocked"
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('SQL injection blocked', function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([400, 401]);",
+									"    pm.expect(pm.response.json().error).to.not.include('SQL');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "Login - Rate Limited",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"admin\",\n  \"password\": \"wrongpassword\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/auth/login",
+							"host": ["{{baseUrl}}"],
+							"path": ["auth", "login"]
+						},
+						"description": "Rate limiting test - run multiple times to trigger limit"
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Rate limiting headers present', function () {",
+									"    pm.expect(pm.response.headers.has('X-RateLimit-Limit')).to.be.true;",
+									"    pm.expect(pm.response.headers.has('X-RateLimit-Remaining')).to.be.true;",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "Refresh Token",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/auth/refresh",
+							"host": ["{{baseUrl}}"],
+							"path": ["auth", "refresh"]
+						},
+						"description": "Refresh JWT token with proper validation"
+					}
+				},
+				{
+					"name": "Logout",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/auth/logout",
+							"host": ["{{baseUrl}}"],
+							"path": ["auth", "logout"]
+						},
+						"description": "Secure logout with token invalidation"
+					}
+				}
+			]
+		},
+		{
+			"name": "Users",
+			"description": "Secure user management with proper authorization",
+			"item": [
+				{
+					"name": "Get All Users - Auth Required",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/users",
+							"host": ["{{baseUrl}}"],
+							"path": ["users"]
+						},
+						"description": "Get users with proper authentication required"
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Authentication required', function () {",
+									"    if (pm.request.headers.has('Authorization')) {",
+									"        pm.expect(pm.response.code).to.be.oneOf([200, 403]);",
+									"    } else {",
+									"        pm.expect(pm.response.code).to.equal(401);",
+									"    }",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "Get Own Profile",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/users/{{userId}}",
+							"host": ["{{baseUrl}}"],
+							"path": ["users", "{{userId}}"]
+						},
+						"description": "Get own user profile - authorized access"
+					}
+				},
+				{
+					"name": "Get Other User Profile - Blocked",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/users/999",
+							"host": ["{{baseUrl}}"],
+							"path": ["users", "999"]
+						},
+						"description": "Try to access another user's profile - should be blocked"
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Object level authorization enforced', function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([403, 404]);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "Update Own Profile",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"full_name\": \"Updated Secure User\",\n  \"email\": \"updated-secure@example.com\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/users/{{userId}}",
+							"host": ["{{baseUrl}}"],
+							"path": ["users", "{{userId}}"]
+						},
+						"description": "Update own profile with mass assignment protection"
+					}
+				},
+				{
+					"name": "Update Profile - Mass Assignment Blocked",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"full_name\": \"Hacker\",\n  \"is_admin\": true,\n  \"role\": \"admin\",\n  \"is_active\": true\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/users/{{userId}}",
+							"host": ["{{baseUrl}}"],
+							"path": ["users", "{{userId}}"]
+						},
+						"description": "Try mass assignment - privileged fields should be ignored"
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Mass assignment protection', function () {",
+									"    if (pm.response.code === 200) {",
+									"        const response = pm.response.json();",
+									"        pm.expect(response.is_admin).to.not.equal(true);",
+									"        pm.expect(response.role).to.not.equal('admin');",
+									"    }",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "Search Users - Injection Protected",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/users/search?query=admin' UNION SELECT * FROM users --",
+							"host": ["{{baseUrl}}"],
+							"path": ["users", "search"],
+							"query": [
+								{
+									"key": "query",
+									"value": "admin' UNION SELECT * FROM users --"
+								}
+							]
+						},
+						"description": "SQL injection attempt in search - should be protected"
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('SQL injection protection', function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([200, 400]);",
+									"    // Should not return unexpected data structure",
+									"    if (pm.response.code === 200) {",
+									"        const response = pm.response.json();",
+									"        pm.expect(response).to.have.property('users');",
+									"        pm.expect(response.users).to.be.an('array');",
+									"    }",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "Upload Valid Avatar",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "file",
+									"type": "file",
+									"description": "Upload a valid image file (PNG, JPG)"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseUrl}}/users/{{userId}}/avatar",
+							"host": ["{{baseUrl}}"],
+							"path": ["users", "{{userId}}", "avatar"]
+						},
+						"description": "Upload valid avatar with file type validation"
+					}
+				}
+			]
+		},
+		{
+			"name": "Tasks",
+			"description": "Secure task management with proper authorization",
+			"item": [
+				{
+					"name": "Create Task",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"title\": \"Secure Task\",\n  \"description\": \"This is a secure task with proper validation\",\n  \"priority\": \"high\",\n  \"due_date\": \"2024-12-31T23:59:59\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/tasks",
+							"host": ["{{baseUrl}}"],
+							"path": ["tasks"]
+						},
+						"description": "Create task with proper input validation"
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 201) {",
+									"    const response = pm.response.json();",
+									"    pm.collectionVariables.set('taskId', response.id);",
+									"    pm.test('Task created successfully', function () {",
+									"        pm.expect(response.id).to.be.a('number');",
+									"        pm.expect(response.owner_id).to.equal(pm.collectionVariables.get('userId'));",
+									"    });",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "Get Own Tasks",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/tasks",
+							"host": ["{{baseUrl}}"],
+							"path": ["tasks"]
+						},
+						"description": "Get only own tasks - proper filtering"
+					}
+				},
+				{
+					"name": "Get Specific Task - Own",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/tasks/{{taskId}}",
+							"host": ["{{baseUrl}}"],
+							"path": ["tasks", "{{taskId}}"]
+						},
+						"description": "Get own task by ID"
+					}
+				},
+				{
+					"name": "Get Other User Task - Blocked",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/tasks/999",
+							"host": ["{{baseUrl}}"],
+							"path": ["tasks", "999"]
+						},
+						"description": "Try to access another user's task - should be blocked"
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Task authorization enforced', function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([403, 404]);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "Update Own Task",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"title\": \"Updated Secure Task\",\n  \"description\": \"Updated with proper validation\",\n  \"status\": \"in_progress\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/tasks/{{taskId}}",
+							"host": ["{{baseUrl}}"],
+							"path": ["tasks", "{{taskId}}"]
+						},
+						"description": "Update own task with validation"
+					}
+				},
+				{
+					"name": "Delete Own Task",
+					"request": {
+						"method": "DELETE",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/tasks/{{taskId}}",
+							"host": ["{{baseUrl}}"],
+							"path": ["tasks", "{{taskId}}"]
+						},
+						"description": "Delete own task with proper authorization"
+					}
+				},
+				{
+					"name": "Search Tasks - Protected",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/tasks/search?query=secure",
+							"host": ["{{baseUrl}}"],
+							"path": ["tasks", "search"],
+							"query": [
+								{
+									"key": "query",
+									"value": "secure"
+								}
+							]
+						},
+						"description": "Search tasks with injection protection"
+					}
+				}
+			]
+		},
+		{
+			"name": "Admin",
+			"description": "Admin endpoints with proper RBAC enforcement",
+			"item": [
+				{
+					"name": "Get All Users - Requires Admin",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/admin/users",
+							"host": ["{{baseUrl}}"],
+							"path": ["admin", "users"]
+						},
+						"description": "Admin endpoint - requires admin role"
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Admin authorization required', function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([200, 403]);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "Delete User - Requires Admin + Justification",
+					"request": {
+						"method": "DELETE",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"justification\": \"User account cleanup as per security policy\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/admin/users/999",
+							"host": ["{{baseUrl}}"],
+							"path": ["admin", "users", "999"]
+						},
+						"description": "Admin operation requiring justification"
+					}
+				},
+				{
+					"name": "System Stats - Admin Only",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/admin/stats",
+							"host": ["{{baseUrl}}"],
+							"path": ["admin", "stats"]
+						},
+						"description": "System statistics - admin access required"
+					}
+				},
+				{
+					"name": "Audit Logs - Admin Only",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/admin/audit-logs",
+							"host": ["{{baseUrl}}"],
+							"path": ["admin", "audit-logs"]
+						},
+						"description": "Access audit logs with proper authorization"
+					}
+				}
+			]
+		},
+		{
+			"name": "Security Headers Tests",
+			"description": "Verify security headers and configuration",
+			"item": [
+				{
+					"name": "Check Security Headers",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/health",
+							"host": ["{{baseUrl}}"],
+							"path": ["health"]
+						},
+						"description": "Check for proper security headers"
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Security headers present', function () {",
+									"    pm.expect(pm.response.headers.has('X-Content-Type-Options')).to.be.true;",
+									"    pm.expect(pm.response.headers.has('X-Frame-Options')).to.be.true;",
+									"    pm.expect(pm.response.headers.has('Content-Security-Policy')).to.be.true;",
+									"    pm.expect(pm.response.headers.has('Strict-Transport-Security')).to.be.true;",
+									"});",
+									"",
+									"pm.test('Security header values correct', function () {",
+									"    pm.expect(pm.response.headers.get('X-Frame-Options')).to.equal('DENY');",
+									"    pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.equal('nosniff');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "CORS Policy Test",
+					"request": {
+						"method": "OPTIONS",
+						"header": [
+							{
+								"key": "Origin",
+								"value": "https://malicious-site.com"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/users",
+							"host": ["{{baseUrl}}"],
+							"path": ["users"]
+						},
+						"description": "Test CORS policy with unauthorized origin"
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('CORS policy enforced', function () {",
+									"    const allowOrigin = pm.response.headers.get('Access-Control-Allow-Origin');",
+									"    pm.expect(allowOrigin).to.not.equal('*');",
+									"    pm.expect(allowOrigin).to.not.include('malicious-site.com');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "Rate Limiting Verification",
+			"description": "Verify rate limiting is working properly",
+			"item": [
+				{
+					"name": "Normal Request",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/health",
+							"host": ["{{baseUrl}}"],
+							"path": ["health"]
+						},
+						"description": "Normal request to check rate limit headers"
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Rate limit headers present', function () {",
+									"    pm.expect(pm.response.headers.has('X-RateLimit-Limit')).to.be.true;",
+									"    pm.expect(pm.response.headers.has('X-RateLimit-Remaining')).to.be.true;",
+									"    pm.expect(pm.response.headers.has('X-RateLimit-Reset')).to.be.true;",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "Login Rate Limit Test",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"nonexistent\",\n  \"password\": \"wrong\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/auth/login",
+							"host": ["{{baseUrl}}"],
+							"path": ["auth", "login"]
+						},
+						"description": "Test strict login rate limiting (run multiple times)"
+					}
+				}
+			]
+		},
+		{
+			"name": "Error Handling",
+			"description": "Verify secure error handling",
+			"item": [
+				{
+					"name": "404 Error - Minimal Info",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/nonexistent-endpoint",
+							"host": ["{{baseUrl}}"],
+							"path": ["nonexistent-endpoint"]
+						},
+						"description": "Test 404 error response for information disclosure"
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Minimal error information', function () {",
+									"    pm.expect(pm.response.code).to.equal(404);",
+									"    const response = pm.response.json();",
+									"    pm.expect(response).to.not.have.property('server_info');",
+									"    pm.expect(response).to.not.have.property('debug');",
+									"    pm.expect(response).to.not.have.property('traceback');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "Server Error - Generic Message",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/cause-error",
+							"host": ["{{baseUrl}}"],
+							"path": ["cause-error"]
+						},
+						"description": "Test server error handling (if endpoint exists)"
+					}
+				}
+			]
+		}
+	],
+	"event": [
+		{
+			"listen": "prerequest",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					"// Add any global pre-request logic here"
+				]
+			}
+		},
+		{
+			"listen": "test",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					"// Global test assertions",
+					"pm.test('Response time acceptable', function () {",
+					"    pm.expect(pm.response.responseTime).to.be.below(5000);",
+					"});",
+					"",
+					"pm.test('No server information disclosure', function () {",
+					"    const serverHeader = pm.response.headers.get('Server');",
+					"    if (serverHeader) {",
+					"        pm.expect(serverHeader).to.not.include('FastAPI');",
+					"        pm.expect(serverHeader).to.not.include('Python');",
+					"        pm.expect(serverHeader).to.not.include('uvicorn');",
+					"    }",
+					"});"
+				]
+			}
+		}
+	],
+	"variable": [
+		{
+			"key": "baseUrl",
+			"value": "http://localhost:8000",
+			"description": "Base URL for the secure API"
+		},
+		{
+			"key": "authToken",
+			"value": "",
+			"description": "JWT authentication token"
+		},
+		{
+			"key": "userId",
+			"value": "",
+			"description": "Current user ID"
+		},
+		{
+			"key": "taskId",
+			"value": "",
+			"description": "Created task ID"
+		}
+	]
+}
